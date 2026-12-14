@@ -252,9 +252,6 @@
                 </div>
 
                 <div class="flex flex-wrap items-center gap-2 admin-only">
-                    <button type="button" onclick="openModal('modal-config-nuvem')" class="px-3.5 py-1.5 rounded-lg bg-hud-card border border-emerald-500/40 hover:border-emerald-400 text-emerald-300 font-hud font-bold uppercase text-sm tracking-wider transition flex items-center gap-1.5 cursor-pointer">
-                        <i class="ph-bold ph-cloud-arrow-up"></i> Configurar Nuvem
-                    </button>
                     <button type="button" onclick="openModal('modal-gerenciar-admins')" class="px-3.5 py-1.5 rounded-lg bg-hud-card border border-hud-border hover:border-hud-purple text-white font-hud font-bold uppercase text-sm tracking-wider transition flex items-center gap-1.5 cursor-pointer">
                         <i class="ph-bold ph-shield-plus text-hud-purple"></i> Gerenciar Admins
                     </button>
@@ -1020,7 +1017,21 @@
         import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
         import { getFirestore, collection, doc, setDoc, addDoc, updateDoc, deleteDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
-        // Detecta configuração do ambiente OU configuração personalizada salva pelo usuário (Google Sites)
+        // Configuração Oficial do Projeto Firebase (metodologia-e-inova)
+        const EMBEDDED_FIREBASE_CONFIG = {
+            apiKey: "AIzaSyDKtWtq1mfNGZaKsbyGXPG3_kxP2L1hyqY",
+            authDomain: "metodologia-e-inova.firebaseapp.com",
+            projectId: "metodologia-e-inova",
+            storageBucket: "metodologia-e-inova.firebasestorage.app",
+            messagingSenderId: "394779291849",
+            appId: "1:394779291849:web:e7d7deeb4e11b4eccadd18",
+            measurementId: "G-QCEJEPT26F"
+        };
+
+        // Nome da instância do Firestore criada no seu painel (database1)
+        const FIRESTORE_DATABASE_ID = "database1";
+
+        // Detecta configuração personalizada salva ou usa a configuração oficial embutida
         function resolveFirebaseConfig() {
             const customSaved = localStorage.getItem('nexus_custom_firebase_config');
             if (customSaved) {
@@ -1030,16 +1041,13 @@
                     console.warn("Configuração Firebase salva inválida:", e);
                 }
             }
-            if (typeof __firebase_config !== 'undefined' && __firebase_config) {
-                return { config: JSON.parse(__firebase_config), isCustom: false };
-            }
-            return { config: null, isCustom: false };
+            return { config: EMBEDDED_FIREBASE_CONFIG, isCustom: true };
         }
 
         let resolvedInit = resolveFirebaseConfig();
         let firebaseConfig = resolvedInit.config;
         let isCustomFirebaseConfig = resolvedInit.isCustom;
-        const appId = typeof __app_id !== 'undefined' ? __app_id : 'metodologia-inovacao-hud';
+        const appId = 'metodologia-inovacao-hud';
 
         let db = null;
         let auth = null;
@@ -1189,7 +1197,7 @@
 
                 const app = initializeApp(firebaseConfig);
                 auth = getAuth(app);
-                db = getFirestore(app);
+                db = getFirestore(app, FIRESTORE_DATABASE_ID);
 
                 if (!isCustomFirebaseConfig && typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
                     await signInWithCustomToken(auth, __initial_auth_token);
@@ -1270,12 +1278,22 @@
             return collection(db, 'artifacts', appId, 'public', 'data', colName);
         }
 
+        function handleFirestorePermissionError(err) {
+            console.warn("Permissão pendente no Firestore:", err.message);
+            const statusBadge = document.getElementById('db-status-badge');
+            if (statusBadge) {
+                statusBadge.className = "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs bg-amber-500/10 text-amber-400 border border-amber-500/30";
+                statusBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-400"></span> Liberar Regras no Firebase (Modo Local Ativo)`;
+            }
+            loadLocalStorageFallback();
+        }
+
         function setupRealtimeListeners() {
             activeUnsubscribers.push(onSnapshot(getColRef('admins'), (snap) => {
                 window.appState.admins = snap.docs.map(d => ({ id: d.id, ...d.data() }));
                 syncToLocalCache();
                 renderAdminsList();
-            }));
+            }, handleFirestorePermissionError));
 
             activeUnsubscribers.push(onSnapshot(getColRef('instructors'), (snap) => {
                 window.appState.instructors = snap.docs.map(d => ({ id: d.id, ...d.data() }));
@@ -1286,31 +1304,31 @@
                 }
                 syncToLocalCache();
                 refreshAllUI();
-            }));
+            }, handleFirestorePermissionError));
 
             activeUnsubscribers.push(onSnapshot(getColRef('trainings'), (snap) => {
                 window.appState.trainings = snap.docs.map(d => ({ id: d.id, ...d.data() }));
                 syncToLocalCache();
                 refreshAllUI();
-            }));
+            }, handleFirestorePermissionError));
 
             activeUnsubscribers.push(onSnapshot(getColRef('onlineCourses'), (snap) => {
                 window.appState.onlineCourses = snap.docs.map(d => ({ id: d.id, ...d.data() }));
                 syncToLocalCache();
                 renderOnlineCourses();
-            }));
+            }, handleFirestorePermissionError));
 
             activeUnsubscribers.push(onSnapshot(getColRef('storeItems'), (snap) => {
                 window.appState.storeItems = snap.docs.map(d => ({ id: d.id, ...d.data() }));
                 syncToLocalCache();
                 renderStore();
-            }));
+            }, handleFirestorePermissionError));
 
             activeUnsubscribers.push(onSnapshot(getColRef('redemptions'), (snap) => {
                 window.appState.redemptions = snap.docs.map(d => ({ id: d.id, ...d.data() }));
                 syncToLocalCache();
                 renderStore();
-            }));
+            }, handleFirestorePermissionError));
         }
 
         // =====================================================================
