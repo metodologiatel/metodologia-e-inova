@@ -1,0 +1,2384 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NEXUS HUD // Metodologia & Inovação</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Fontes Google: Rajdhani (Títulos HUD) e Inter (Textos) -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
+    <!-- Ícones Phosphor -->
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+    <!-- SheetJS para Exportação Excel Real (.xlsx) -->
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
+
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        hud: ['Rajdhani', 'sans-serif'],
+                    },
+                    colors: {
+                        hud: {
+                            bg: '#111218',
+                            panel: '#181a24',
+                            card: '#202330',
+                            border: '#2e3346',
+                            gold: '#f5b841',
+                            goldGlow: 'rgba(245, 184, 65, 0.35)',
+                            purple: '#9d4edd',
+                            purpleGlow: 'rgba(157, 78, 221, 0.45)',
+                            cyan: '#38bdf8',
+                            text: '#e2e8f0',
+                            muted: '#8b95b0'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body {
+            background-color: #111218;
+            color: #e2e8f0;
+            background-image: 
+                radial-gradient(circle at 80% 30%, rgba(157, 78, 221, 0.14) 0%, transparent 45%),
+                radial-gradient(circle at 15% 80%, rgba(245, 184, 65, 0.07) 0%, transparent 40%),
+                linear-gradient(180deg, #111218 0%, #0d0e13 100%);
+            min-height: 100vh;
+        }
+
+        /* Estilo Hexagonal Inspirado na Imagem */
+        .hex-badge {
+            clip-path: polygon(50% 0%, 95% 25%, 95% 75%, 50% 100%, 5% 75%, 5% 25%);
+            transition: all 0.25s ease;
+        }
+
+        /* Linha Divisória Vertical Luminosa (Estilo HUD da Referência) */
+        .hud-divider {
+            position: relative;
+        }
+        .hud-divider::after {
+            content: '';
+            position: absolute;
+            top: 5%;
+            bottom: 5%;
+            right: 0;
+            width: 2px;
+            background: linear-gradient(180deg, transparent 0%, #9d4edd 30%, #f5b841 50%, #9d4edd 70%, transparent 100%);
+            box-shadow: 0 0 12px rgba(157, 78, 221, 0.8);
+        }
+
+        /* Painel Angulado Sutil */
+        .hud-frame {
+            background: rgba(24, 26, 36, 0.85);
+            border: 1px solid #2e3346;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.45);
+            backdrop-filter: blur(8px);
+        }
+
+        .hud-frame-active {
+            border-color: #f5b841;
+            box-shadow: 0 0 18px rgba(245, 184, 65, 0.2);
+        }
+
+        /* Barra de rolagem customizada */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #111218;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #2e3346;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #9d4edd;
+        }
+
+        /* Estilo de Impressão */
+        @media print {
+            body {
+                background: #ffffff !important;
+                color: #000000 !important;
+            }
+            .no-print {
+                display: none !important;
+            }
+            .print-only {
+                display: block !important;
+            }
+            .hud-frame {
+                background: #ffffff !important;
+                border: 1px solid #cccccc !important;
+                box-shadow: none !important;
+                color: #000000 !important;
+            }
+        }
+    </style>
+</head>
+<body class="font-sans antialiased selection:bg-hud-purple selection:text-white">
+
+    <!-- Notificação Toast Customizada (Substitui alert) -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- ===================================================================== -->
+    <!-- TELA DE LOGIN HUD UNIFICADA (ADMINISTRADOR E INSTRUTOR)               -->
+    <!-- ===================================================================== -->
+    <div id="login-screen" class="fixed inset-0 z-50 bg-[#0d0e13] flex items-center justify-center p-4 overflow-y-auto">
+        <!-- Efeitos visuais de fundo -->
+        <div class="absolute top-1/4 left-1/4 w-96 h-96 bg-hud-purple/15 rounded-full blur-3xl pointer-events-none"></div>
+        <div class="absolute bottom-1/4 right-1/4 w-96 h-96 bg-hud-gold/10 rounded-full blur-3xl pointer-events-none"></div>
+
+        <div class="hud-frame rounded-2xl max-w-md w-full p-6 sm:p-8 border border-hud-border relative z-10 shadow-2xl">
+            <!-- Cabeçalho do Login -->
+            <div class="flex flex-col items-center text-center mb-6">
+                <div class="w-14 h-14 hex-badge bg-gradient-to-br from-hud-purple to-hud-gold flex items-center justify-center shadow-lg mb-3">
+                    <i class="ph-fill ph-sparkle text-white text-2xl"></i>
+                </div>
+                <h1 class="font-hud font-bold text-2xl sm:text-3xl tracking-wider text-white uppercase">
+                    Metodologia <span class="text-hud-gold">&</span> Inovação
+                </h1>
+                <p class="text-xs text-hud-muted tracking-widest uppercase mt-1">Acesso Unificado // Plataforma Docente</p>
+            </div>
+
+            <!-- Formulário Único de Login -->
+            <form id="form-login-unified" onsubmit="handleUnifiedLogin(event)" class="space-y-4">
+                <div id="unified-login-error" class="hidden p-3 rounded-lg bg-rose-500/15 border border-rose-500/40 text-rose-300 text-xs flex items-center gap-2">
+                    <i class="ph-fill ph-warning-circle text-base shrink-0 text-rose-400"></i>
+                    <span>Algum dos campos (e-mail ou senha) está incorreto. Verifique e tente novamente.</span>
+                </div>
+                <div>
+                    <label class="block text-xs font-hud uppercase tracking-wider text-hud-muted mb-1">E-mail de Acesso</label>
+                    <div class="relative">
+                        <i class="ph ph-envelope-simple absolute left-3 top-1/2 -translate-y-1/2 text-hud-muted"></i>
+                        <input type="email" id="login-email-input" oninput="hideLoginErrors()" required placeholder="seu.email@instituicao.com" class="w-full bg-hud-bg border border-hud-border rounded-lg pl-9 pr-3 py-2.5 text-sm text-white focus:border-hud-gold focus:outline-none">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-hud uppercase tracking-wider text-hud-muted mb-1">Senha</label>
+                    <div class="relative">
+                        <i class="ph ph-lock-key absolute left-3 top-1/2 -translate-y-1/2 text-hud-muted"></i>
+                        <input type="password" id="login-pass-input" oninput="hideLoginErrors()" required placeholder="••••••••" class="w-full bg-hud-bg border border-hud-border rounded-lg pl-9 pr-3 py-2.5 text-sm text-white focus:border-hud-gold focus:outline-none">
+                    </div>
+                </div>
+
+                <button type="submit" class="w-full py-3 rounded-xl bg-gradient-to-r from-hud-purple to-hud-gold hover:brightness-110 text-white font-hud font-bold uppercase tracking-wider text-sm transition shadow-lg shadow-hud-purple/25 flex items-center justify-center gap-2 cursor-pointer">
+                    <i class="ph-bold ph-sign-in"></i> Entrar na Plataforma
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- CONTAINER PRINCIPAL DA PLATAFORMA (OCULTO ATÉ O LOGIN) -->
+    <div id="app-shell" class="hidden">
+
+    <!-- BARRA DE NAVEGAÇÃO SUPERIOR (ESTILO MENU RPG/HUD DA REFERÊNCIA) -->
+    <header class="sticky top-0 z-40 bg-[#111218]/95 border-b border-hud-border backdrop-blur-md no-print">
+        <div class="max-w-[1600px] mx-auto px-4 py-2.5 flex flex-wrap items-center justify-between gap-4">
+            
+            <!-- Logo / Identidade -->
+            <div class="flex items-center gap-3">
+                <div class="w-9 h-9 hex-badge bg-gradient-to-br from-hud-purple to-hud-gold flex items-center justify-center shadow-lg">
+                    <i class="ph-fill ph-sparkle text-white text-lg"></i>
+                </div>
+                <div>
+                    <h1 class="font-hud font-bold text-xl tracking-wider text-white uppercase leading-none">
+                        Metodologia <span class="text-hud-gold">&</span> Inovação
+                    </h1>
+                    <p class="text-[11px] text-hud-muted tracking-widest uppercase">Sistema de Progressão Docente</p>
+                </div>
+            </div>
+
+            <!-- Navegação Central (Tabs estilo Inventory / Compendium / Worldmap) -->
+            <nav class="flex items-center gap-1 sm:gap-2 overflow-x-auto py-1">
+                <button type="button" onclick="switchTab('hud')" id="nav-hud" class="nav-btn px-3 sm:px-4 py-1.5 font-hud font-bold tracking-wider uppercase text-sm sm:text-base transition-all border-b-2 border-hud-gold text-hud-gold cursor-pointer">
+                    <i class="ph ph-user-focus mr-1"></i> Painel HUD
+                </button>
+                <button type="button" onclick="switchTab('sites')" id="nav-sites" class="nav-btn admin-only px-3 sm:px-4 py-1.5 font-hud font-bold tracking-wider uppercase text-sm sm:text-base transition-all border-b-2 border-transparent text-hud-muted hover:text-white cursor-pointer">
+                    <i class="ph ph-buildings mr-1"></i> Sites
+                </button>
+                <button type="button" onclick="switchTab('online')" id="nav-online" class="nav-btn px-3 sm:px-4 py-1.5 font-hud font-bold tracking-wider uppercase text-sm sm:text-base transition-all border-b-2 border-transparent text-hud-muted hover:text-white cursor-pointer">
+                    <i class="ph ph-monitor-play mr-1"></i> Treinamentos Online & SCORM
+                </button>
+                <button type="button" onclick="switchTab('loja')" id="nav-loja" class="nav-btn px-3 sm:px-4 py-1.5 font-hud font-bold tracking-wider uppercase text-sm sm:text-base transition-all border-b-2 border-transparent text-hud-muted hover:text-white cursor-pointer">
+                    <i class="ph ph-gift mr-1"></i> Loja Trimestral
+                </button>
+                <button type="button" onclick="switchTab('relatorios')" id="nav-relatorios" class="nav-btn admin-only px-3 sm:px-4 py-1.5 font-hud font-bold tracking-wider uppercase text-sm sm:text-base transition-all border-b-2 border-transparent text-hud-muted hover:text-white cursor-pointer">
+                    <i class="ph ph-file-xls mr-1"></i> Relatórios & Excel
+                </button>
+            </nav>
+
+            <!-- Informações do Usuário Logado & Botão Sair -->
+            <div class="flex items-center gap-3">
+                <div class="bg-hud-panel px-3 py-1.5 rounded-lg border border-hud-border flex items-center gap-2">
+                    <span id="logged-role-badge" class="px-2 py-0.5 rounded text-[10px] font-hud font-bold uppercase tracking-wider bg-hud-purple text-white">
+                        Metodologia (Admin)
+                    </span>
+                    <span id="logged-user-name" class="text-xs text-white font-medium hidden sm:inline">Administrador</span>
+                </div>
+
+                <button onclick="logoutUser()" class="px-3 py-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-400 font-hud font-bold uppercase text-xs tracking-wider transition flex items-center gap-1.5" title="Encerrar Sessão">
+                    <i class="ph-bold ph-sign-out"></i> Sair
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- CONTEÚDO PRINCIPAL -->
+    <main class="max-w-[1600px] mx-auto px-4 py-6">
+
+        <!-- ===================================================================== -->
+        <!-- ABA 1: PAINEL HUD DE PROGRESSÃO (LAYOUT INSPIRADO NA IMAGEM ENVIADA)  -->
+        <!-- ===================================================================== -->
+        <section id="tab-hud" class="tab-content block">
+            
+            <!-- Sub-header de Status & Ações Rápidas da Metodologia -->
+            <div class="flex flex-wrap items-center justify-between gap-3 mb-5 pb-3 border-b border-hud-border/60 no-print">
+                <div class="flex items-center gap-3">
+                    <span id="db-status-badge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
+                        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span> Conectado à Nuvem
+                    </span>
+                    <span id="role-indicator-text" class="text-xs text-hud-muted">
+                        Você está no modo <strong class="text-hud-purple">Metodologia & Inovação</strong> (Edição habilitada).
+                    </span>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2 admin-only">
+                    <button type="button" onclick="openModal('modal-config-nuvem')" class="px-3.5 py-1.5 rounded-lg bg-hud-card border border-emerald-500/40 hover:border-emerald-400 text-emerald-300 font-hud font-bold uppercase text-sm tracking-wider transition flex items-center gap-1.5 cursor-pointer">
+                        <i class="ph-bold ph-cloud-arrow-up"></i> Configurar Nuvem
+                    </button>
+                    <button type="button" onclick="openModal('modal-gerenciar-admins')" class="px-3.5 py-1.5 rounded-lg bg-hud-card border border-hud-border hover:border-hud-purple text-white font-hud font-bold uppercase text-sm tracking-wider transition flex items-center gap-1.5 cursor-pointer">
+                        <i class="ph-bold ph-shield-plus text-hud-purple"></i> Gerenciar Admins
+                    </button>
+                    <button type="button" onclick="openModal('modal-novo-instrutor')" class="px-3.5 py-1.5 rounded-lg bg-hud-gold text-black font-hud font-bold uppercase text-sm tracking-wider hover:brightness-110 transition flex items-center gap-1.5 shadow-lg shadow-hud-gold/20 cursor-pointer">
+                        <i class="ph-bold ph-user-plus"></i> Novo Instrutor
+                    </button>
+                    <button type="button" onclick="openModal('modal-lancar-treinamento')" class="px-3.5 py-1.5 rounded-lg bg-hud-purple text-white font-hud font-bold uppercase text-sm tracking-wider hover:brightness-110 transition flex items-center gap-1.5 shadow-lg shadow-hud-purple/30 cursor-pointer">
+                        <i class="ph-bold ph-plus-circle"></i> Lançar Treinamento / XP
+                    </button>
+                </div>
+            </div>
+
+            <!-- GRID PRINCIPAL 3 COLUNAS ESTILO COMPENDIUM HUD -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                
+                <!-- COLUNA ESQUERDA (3 cols): LISTA DE INSTRUTORES / FILTROS (Apenas Admin) -->
+                <div id="sidebar-instructors-col" class="lg:col-span-3 hud-frame rounded-xl p-4 no-print admin-only">
+                    <div class="relative mb-3">
+                        <i class="ph ph-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-hud-muted"></i>
+                        <input type="text" id="search-instructor" onkeyup="renderInstructorList()" placeholder="Buscar instrutor, site ou líder..." class="w-full bg-hud-bg border border-hud-border rounded-lg pl-9 pr-3 py-2 text-sm text-white placeholder-hud-muted focus:outline-none focus:border-hud-gold">
+                    </div>
+
+                    <div class="grid grid-cols-1 gap-2 mb-3">
+                        <select id="filter-site" onchange="renderInstructorList()" class="w-full bg-hud-bg border border-hud-border rounded-lg px-3 py-1.5 text-xs text-hud-text focus:outline-none focus:border-hud-gold">
+                            <option value="">Todos os Sites / Polos</option>
+                            <option value="Comércio">Comércio</option>
+                            <option value="São Paulo">São Paulo</option>
+                            <option value="Feira de Santana">Feira de Santana</option>
+                            <option value="Minas Gerais">Minas Gerais</option>
+                        </select>
+                        <select id="filter-leader" onchange="renderInstructorList()" class="w-full bg-hud-bg border border-hud-border rounded-lg px-3 py-1.5 text-xs text-hud-text focus:outline-none focus:border-hud-purple">
+                            <option value="">Todas as Lideranças (Coord./Sup.)</option>
+                        </select>
+                    </div>
+
+                    <div class="flex items-center justify-between text-xs font-hud uppercase tracking-wider text-hud-muted mb-2 px-1">
+                        <span>Instrutores Cadastrados</span>
+                        <span id="instructor-count" class="text-hud-gold font-bold">0</span>
+                    </div>
+
+                    <!-- Lista Scrollável -->
+                    <div id="instructor-list" class="space-y-2 max-h-[560px] overflow-y-auto pr-1">
+                        <!-- Preenchido via JS -->
+                    </div>
+                </div>
+
+                <!-- COLUNA CENTRAL (5 cols no Admin / 8 cols no Instrutor): TRILHA DE NÍVEIS HEXAGONAIS + FICHA TÉCNICA & HISTÓRICO -->
+                <div id="center-hud-col" class="lg:col-span-5 space-y-5 lg:hud-divider lg:pr-5">
+                    
+                    <!-- Trilha de Níveis Hexagonais (Idêntico ao topo central da imagem) -->
+                    <div class="hud-frame rounded-xl p-4">
+                        <div class="flex items-center justify-between mb-3">
+                            <span class="font-hud text-xs uppercase tracking-widest text-hud-gold font-bold flex items-center gap-1.5">
+                                <i class="ph-fill ph-crown"></i> Trilha de Evolução de Nível
+                            </span>
+                            <span id="hud-xp-next-label" class="text-xs text-hud-muted font-hud">0 / 500 XP</span>
+                        </div>
+
+                        <!-- Hexágonos de Nível 1 a 7 -->
+                        <div id="level-hex-track" class="grid grid-cols-7 gap-1.5 sm:gap-2 py-1">
+                            <!-- Gerado dinamicamente via JS -->
+                        </div>
+
+                        <!-- Barra de Progresso XP -->
+                        <div class="w-full bg-hud-bg h-2 rounded-full mt-3 overflow-hidden border border-hud-border">
+                            <div id="hud-xp-bar" class="h-full bg-gradient-to-r from-hud-purple via-fuchsia-500 to-hud-gold transition-all duration-500" style="width: 0%"></div>
+                        </div>
+                    </div>
+
+                    <!-- Card Principal de Informações do Instrutor (Estilo CREATURE NAME da imagem) -->
+                    <div class="hud-frame rounded-xl p-5 relative overflow-hidden">
+                        <div class="flex items-start justify-between gap-2 mb-1">
+                            <div>
+                                <div class="flex items-center gap-2">
+                                    <span id="hud-level-badge" class="px-2 py-0.5 rounded bg-hud-gold/20 border border-hud-gold text-hud-gold font-hud font-bold text-xs uppercase tracking-wider">
+                                        NÍVEL 1
+                                    </span>
+                                    <span id="hud-rank-title" class="text-xs font-hud uppercase tracking-widest text-hud-purple font-semibold">
+                                        Iniciante Metodológico
+                                    </span>
+                                </div>
+                                <h2 id="hud-fullname" class="font-hud font-bold text-2xl sm:text-3xl text-white uppercase tracking-wide mt-1">
+                                    Selecione um Instrutor
+                                </h2>
+                        <!-- Hierarquia de Liderança e Site (Supervisor, Coordenador e Polo Regional) -->
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 my-4 p-3 rounded-lg bg-hud-bg/80 border border-hud-border/80">
+                            <div>
+                                <span class="text-[11px] uppercase tracking-wider text-hud-muted block">Site / Polo</span>
+                                <span id="hud-site" class="text-sm font-medium text-hud-gold flex items-center gap-1.5 mt-0.5">
+                                    <i class="ph-fill ph-map-pin text-hud-gold"></i> -
+                                </span>
+                            </div>
+                            <div>
+                                <span class="text-[11px] uppercase tracking-wider text-hud-muted block">Líder Imediato</span>
+                                <span id="hud-immediate-leader" class="text-sm font-medium text-white flex items-center gap-1.5 mt-0.5">
+                                    <i class="ph-fill ph-user-check text-hud-cyan"></i> -
+                                </span>
+                            </div>
+                            <div>
+                                <span class="text-[11px] uppercase tracking-wider text-hud-muted block">Coordenação</span>
+                                <span id="hud-coordinator" class="text-sm font-medium text-white flex items-center gap-1.5 mt-0.5">
+                                    <i class="ph-fill ph-buildings text-hud-purple"></i> -
+                                </span>
+                            </div>
+                        </div>
+
+                        <!-- Métricas Estilo MET / KILLED da Imagem -->
+                        <div class="space-y-2.5 font-hud text-sm border-t border-hud-border/60 pt-3">
+                            <div class="flex items-center justify-between">
+                                <span class="uppercase tracking-wider text-hud-muted">XP TOTAL ACUMULADO</span>
+                                <span class="flex-1 mx-3 border-b border-dashed border-hud-border"></span>
+                                <span id="hud-total-xp" class="font-bold text-hud-gold text-base">0 XP</span>
+                            </div>
+                            <div class="flex items-center justify-between">
+                                <span class="uppercase tracking-wider text-hud-muted">SALDO PARA LOJA TRIMESTRAL</span>
+                                <span class="flex-1 mx-3 border-b border-dashed border-hud-border"></span>
+                                <span id="hud-available-xp" class="font-bold text-emerald-400 text-base">0 PTS</span>
+                            </div>
+                            <div class="flex items-center justify-between">
+                                <span class="uppercase tracking-wider text-hud-muted">CARGA HORÁRIA CONCLUÍDA</span>
+                                <span class="flex-1 mx-3 border-b border-dashed border-hud-border"></span>
+                                <span id="hud-total-hours" class="font-bold text-white text-base">0h</span>
+                            </div>
+                        </div>
+
+                        <!-- Slots Quadrados de Habilidades Desenvolvidas (Idêntico aos 4 quadrados da imagem) -->
+                        <div class="mt-4 pt-3 border-t border-hud-border/60">
+                            <span class="text-[11px] font-hud uppercase tracking-widest text-hud-muted block mb-2">
+                                Habilidades & Competências Adquiridas
+                            </span>
+                            <div id="hud-skills-grid" class="flex flex-wrap gap-2">
+                                <!-- Badges de habilidades preenchidas via JS -->
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Histórico de Treinamentos e Pontos por Atividade -->
+                    <div class="hud-frame rounded-xl p-4">
+                        <div class="flex items-center justify-between mb-3">
+                            <h3 class="font-hud font-bold text-base uppercase tracking-wider text-white flex items-center gap-2">
+                                <i class="ph-fill ph-scroll text-hud-gold"></i> Histórico de Treinamentos & Pontos
+                            </h3>
+                            <span id="hud-trainings-count" class="text-xs text-hud-muted">0 registros</span>
+                        </div>
+
+                        <div id="hud-history-list" class="space-y-2.5 max-h-[300px] overflow-y-auto pr-1">
+                            <!-- Lista de treinamentos do instrutor -->
+                        </div>
+                    </div>
+                </div>
+
+                <!-- COLUNA DIREITA (4 cols): AVATAR / PERSONAGEM DO INSTRUTOR (Onde ficava o Robô/Golem na imagem) -->
+                <div class="lg:col-span-4 flex flex-col items-center justify-between hud-frame rounded-xl p-6 relative overflow-hidden min-h-[540px]">
+                    <!-- Efeito de Aura Roxa atrás da foto (como na imagem) -->
+                    <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-64 h-64 bg-hud-purple/25 rounded-full blur-3xl pointer-events-none"></div>
+
+                    <div class="w-full flex items-center justify-between z-10">
+                        <span class="text-xs font-hud uppercase tracking-widest text-hud-muted">Perfil Visual</span>
+                        <button id="btn-change-photo" onclick="openPhotoModal()" class="px-3 py-1 rounded-lg bg-hud-card hover:bg-hud-purple/30 border border-hud-border hover:border-hud-purple text-xs font-hud uppercase tracking-wider text-white transition flex items-center gap-1.5">
+                            <i class="ph ph-camera"></i> Alterar Foto
+                        </button>
+                    </div>
+
+                    <!-- Container da Foto / Avatar do Instrutor -->
+                    <div class="relative my-6 z-10 flex flex-col items-center">
+                        <!-- Moldura Octogonal / Estilizada -->
+                        <div class="w-56 h-64 sm:w-64 sm:h-72 rounded-2xl p-1.5 bg-gradient-to-b from-hud-gold via-hud-purple to-hud-bg shadow-2xl shadow-hud-purple/30 relative group">
+                            <img id="hud-avatar-img" src="https://api.dicebear.com/7.x/bottts-neutral/svg?seed=NexusInstrutor" alt="Foto do Instrutor" onerror="this.src='https://placehold.co/300x360/181a24/f5b841?text=Instrutor'" class="w-full h-full object-cover rounded-xl bg-hud-bg">
+                            
+                            <!-- Overlay de troca rápida -->
+                            <div onclick="openPhotoModal()" class="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity rounded-xl flex flex-col items-center justify-center cursor-pointer">
+                                <i class="ph-fill ph-camera-plus text-3xl text-hud-gold mb-1"></i>
+                                <span class="font-hud uppercase text-xs font-bold tracking-wider text-white">Atualizar Foto</span>
+                            </div>
+                        </div>
+
+                        <!-- Pedestal Luminoso -->
+                        <div class="w-48 h-3 bg-hud-purple/40 blur-md rounded-full mt-3"></div>
+                    </div>
+
+                    <!-- Status de Conquista Trimestral -->
+                    <div class="w-full bg-hud-bg/90 border border-hud-border rounded-xl p-3.5 z-10">
+                        <div class="flex items-center justify-between mb-1">
+                            <span class="text-xs font-hud uppercase tracking-wider text-hud-gold font-bold">
+                                <i class="ph-fill ph-trophy"></i> Meta Trimestral
+                            </span>
+                            <span id="hud-quarterly-status" class="text-[11px] px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-semibold">
+                                Elegível ao Resgate
+                            </span>
+                        </div>
+                        <p class="text-xs text-hud-muted leading-relaxed">
+                            Conclua os treinamentos da trilha de Metodologia & Inovação para subir de nível e trocar pontos na Loja Trimestral.
+                        </p>
+                    </div>
+                </div>
+
+            </div>
+        </section>
+
+        <!-- ===================================================================== -->
+        <!-- ABA NOVA: SITES (POLOS REGIONAIS)                                     -->
+        <!-- ===================================================================== -->
+        <section id="tab-sites" class="tab-content hidden">
+            <div class="flex flex-wrap items-center justify-between gap-4 mb-6">
+                <div>
+                    <h2 class="font-hud font-bold text-2xl text-white uppercase tracking-wider flex items-center gap-2">
+                        <i class="ph-fill ph-buildings text-hud-gold"></i> Gestão de Sites <span class="text-hud-purple">//</span> Polos Regionais
+                    </h2>
+                    <p class="text-sm text-hud-muted">Acompanhe o desempenho, instrutores alocados e evolução de XP por unidade regional.</p>
+                </div>
+            </div>
+
+            <!-- Cards dos Sites -->
+            <div id="sites-cards-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5 mb-6">
+                <!-- Gerado via JS -->
+            </div>
+
+            <!-- Tabela Detalhada por Site -->
+            <div class="hud-frame rounded-xl p-5">
+                <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+                    <h3 class="font-hud font-bold text-lg text-white uppercase tracking-wider">
+                        Instrutores Alocados por Site
+                    </h3>
+                    <select id="sites-tab-filter" onchange="renderSitesTab()" class="bg-hud-bg border border-hud-border rounded-lg px-3 py-1.5 text-xs text-white focus:border-hud-gold focus:outline-none">
+                        <option value="">Todos os Sites</option>
+                        <option value="Comércio">Comércio</option>
+                        <option value="São Paulo">São Paulo</option>
+                        <option value="Feira de Santana">Feira de Santana</option>
+                        <option value="Minas Gerais">Minas Gerais</option>
+                    </select>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse text-xs sm:text-sm">
+                        <thead>
+                            <tr class="border-b border-hud-border bg-hud-bg/60 text-hud-gold font-hud uppercase">
+                                <th class="py-3 px-3">Site / Polo</th>
+                                <th class="py-3 px-3">Instrutor</th>
+                                <th class="py-3 px-3">Líder Imediato</th>
+                                <th class="py-3 px-3">Coordenador</th>
+                                <th class="py-3 px-3">Nível</th>
+                                <th class="py-3 px-3 text-right">XP Total</th>
+                                <th class="py-3 px-3 text-center">Ação</th>
+                            </tr>
+                        </thead>
+                        <tbody id="sites-instructors-tbody" class="divide-y divide-hud-border/50">
+                            <!-- Gerado via JS -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- ===================================================================== -->
+        <!-- ABA 2: TREINAMENTOS ONLINE (PDF, POWERPOINT, SCORM GAMES)            -->
+        <!-- ===================================================================== -->
+        <section id="tab-online" class="tab-content hidden">
+            <div class="flex flex-wrap items-center justify-between gap-4 mb-6">
+                <div>
+                    <h2 class="font-hud font-bold text-2xl text-white uppercase tracking-wider">
+                        Academia Digital <span class="text-hud-purple">//</span> Conteúdos & Games SCORM
+                    </h2>
+                    <p class="text-sm text-hud-muted">Acesse materiais em PDF, apresentações PowerPoint e simulações interativas SCORM para ganhar XP.</p>
+                </div>
+
+                <button onclick="openModal('modal-novo-conteudo')" class="admin-only px-4 py-2 rounded-lg bg-hud-purple text-white font-hud font-bold uppercase text-sm tracking-wider hover:brightness-110 transition flex items-center gap-2 shadow-lg shadow-hud-purple/30">
+                    <i class="ph-bold ph-upload-simple"></i> Adicionar Conteúdo / SCORM
+                </button>
+            </div>
+
+            <!-- Grid de Conteúdos Online -->
+            <div id="online-courses-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                <!-- Cards gerados via JS -->
+            </div>
+        </section>
+
+        <!-- ===================================================================== -->
+        <!-- ABA 3: LOJA DE TROCA TRIMESTRAL                                       -->
+        <!-- ===================================================================== -->
+        <section id="tab-loja" class="tab-content hidden">
+            <div class="flex flex-wrap items-center justify-between gap-4 mb-6 hud-frame rounded-xl p-5">
+                <div>
+                    <h2 class="font-hud font-bold text-2xl text-white uppercase tracking-wider flex items-center gap-2">
+                        <i class="ph-fill ph-gift text-hud-gold"></i> Loja de Recompensas Trimestrais
+                    </h2>
+                    <p class="text-sm text-hud-muted">Troque os pontos adquiridos nos treinamentos por prêmios exclusivos conforme seu nível.</p>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-4">
+                    <div class="bg-hud-bg border border-hud-gold/40 rounded-lg px-4 py-2 text-right">
+                        <span class="text-[11px] uppercase text-hud-muted block">Instrutor Selecionado (<span id="store-instructor-name">-</span>)</span>
+                        <span class="font-hud font-bold text-xl text-hud-gold" id="store-instructor-points">0 PTS DISPONÍVEIS</span>
+                    </div>
+
+                    <button onclick="openModal('modal-novo-premio')" class="admin-only px-4 py-2.5 rounded-lg bg-hud-gold text-black font-hud font-bold uppercase text-sm tracking-wider hover:brightness-110 transition flex items-center gap-2">
+                        <i class="ph-bold ph-plus"></i> Cadastrar Prêmio
+                    </button>
+                </div>
+            </div>
+
+            <!-- Vitrine de Prêmios -->
+            <div id="store-items-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+                <!-- Itens da loja gerados via JS -->
+            </div>
+
+            <!-- Histórico de Resgates -->
+            <div class="mt-8 hud-frame rounded-xl p-5">
+                <h3 class="font-hud font-bold text-lg text-white uppercase tracking-wider mb-3">
+                    <i class="ph-fill ph-receipt text-hud-purple mr-1"></i> Solicitações de Resgate Trimestral
+                </h3>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse text-sm">
+                        <thead>
+                            <tr class="border-b border-hud-border text-hud-muted font-hud uppercase text-xs">
+                                <th class="py-2.5 px-3">Data</th>
+                                <th class="py-2.5 px-3">Instrutor</th>
+                                <th class="py-2.5 px-3">Prêmio Resgatado</th>
+                                <th class="py-2.5 px-3">Pontos</th>
+                                <th class="py-2.5 px-3">Status</th>
+                            </tr>
+                        </thead>
+                        <tbody id="redemptions-table-body" class="divide-y divide-hud-border/50">
+                            <!-- Resgates via JS -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- ===================================================================== -->
+        <!-- ABA 4: RELATÓRIOS E EXPORTAÇÃO EXCEL (TABELA DINÂMICA)                -->
+        <!-- ===================================================================== -->
+        <section id="tab-relatorios" class="tab-content hidden">
+            <div class="flex flex-wrap items-center justify-between gap-4 mb-6 no-print">
+                <div>
+                    <h2 class="font-hud font-bold text-2xl text-white uppercase tracking-wider">
+                        Central de Relatórios & Analytics
+                    </h2>
+                    <p class="text-sm text-hud-muted">Exporte a base estruturada para Tabela Dinâmica no Excel ou imprima a ficha consolidada.</p>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-3">
+                    <button onclick="exportToExcelPivotReady()" class="px-4 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-hud font-bold uppercase text-sm tracking-wider transition flex items-center gap-2 shadow-lg shadow-emerald-600/20">
+                        <i class="ph-bold ph-microsoft-excel-logo text-lg"></i> Baixar Excel (Tabela Dinâmica)
+                    </button>
+                    <button onclick="window.print()" class="px-4 py-2.5 rounded-lg bg-hud-card hover:bg-hud-border border border-hud-border text-white font-hud font-bold uppercase text-sm tracking-wider transition flex items-center gap-2">
+                        <i class="ph-bold ph-printer text-lg"></i> Imprimir Relatório
+                    </button>
+                </div>
+            </div>
+
+            <!-- Cards de Resumo Gerencial (KPIs) -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+                <div class="hud-frame rounded-xl p-4">
+                    <span class="text-xs font-hud uppercase text-hud-muted">Total de Instrutores</span>
+                    <p id="kpi-total-instructors" class="font-hud font-bold text-3xl text-white mt-1">0</p>
+                </div>
+                <div class="hud-frame rounded-xl p-4">
+                    <span class="text-xs font-hud uppercase text-hud-muted">Treinamentos Realizados</span>
+                    <p id="kpi-total-trainings" class="font-hud font-bold text-3xl text-hud-purple mt-1">0</p>
+                </div>
+                <div class="hud-frame rounded-xl p-4">
+                    <span class="text-xs font-hud uppercase text-hud-muted">Horas Totais Capacitadas</span>
+                    <p id="kpi-total-hours" class="font-hud font-bold text-3xl text-hud-cyan mt-1">0h</p>
+                </div>
+                <div class="hud-frame rounded-xl p-4">
+                    <span class="text-xs font-hud uppercase text-hud-muted">XP Total Distribuído</span>
+                    <p id="kpi-total-xp" class="font-hud font-bold text-3xl text-hud-gold mt-1">0 XP</p>
+                </div>
+            </div>
+
+            <!-- Tabela Consolidada (Base para Tabela Dinâmica) -->
+            <div class="hud-frame rounded-xl p-5 overflow-hidden">
+                <div class="flex items-center justify-between mb-4">
+                    <h3 class="font-hud font-bold text-lg text-white uppercase tracking-wider">
+                        Base Analítica de Participações (Estrutura Plana para Tabela Dinâmica)
+                    </h3>
+                    <span class="text-xs text-hud-muted">Inclui Liderança, Habilidades, Carga Horária, Status e Pontuação</span>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse text-xs sm:text-sm">
+                        <thead>
+                            <tr class="border-b border-hud-border bg-hud-bg/60 text-hud-gold font-hud uppercase">
+                                <th class="py-3 px-3">Site</th>
+                                <th class="py-3 px-3">Instrutor</th>
+                                <th class="py-3 px-3">Líder Imediato</th>
+                                <th class="py-3 px-3">Coordenador</th>
+                                <th class="py-3 px-3">Nível</th>
+                                <th class="py-3 px-3">Treinamento / Atividade</th>
+                                <th class="py-3 px-3">Habilidade</th>
+                                <th class="py-3 px-3">Data</th>
+                                <th class="py-3 px-3">Carga Horária</th>
+                                <th class="py-3 px-3">Status</th>
+                                <th class="py-3 px-3 text-right">Pontos XP</th>
+                            </tr>
+                        </thead>
+                        <tbody id="report-table-body" class="divide-y divide-hud-border/50">
+                            <!-- Linhas geradas via JS -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+    </main>
+    </div> <!-- FIM DO APP-SHELL -->
+
+    <!-- ========================================================================= -->
+    <!-- MODAIS INTERATIVOS                                                        -->
+    <!-- ========================================================================= -->
+
+    <!-- Modal 1: Novo / Editar Instrutor -->
+    <div id="modal-novo-instrutor" class="fixed inset-0 z-50 hidden bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="hud-frame rounded-2xl max-w-lg w-full p-6 border border-hud-gold/40">
+            <div class="flex items-center justify-between mb-4 pb-2 border-b border-hud-border">
+                <h3 id="modal-instructor-title" class="font-hud font-bold text-xl text-white uppercase tracking-wider">Cadastrar Instrutor</h3>
+                <button onclick="closeModal('modal-novo-instrutor')" class="text-hud-muted hover:text-white"><i class="ph ph-x text-xl"></i></button>
+            </div>
+            <form id="form-instructor" onsubmit="saveInstructor(event)" class="space-y-3.5">
+                <input type="hidden" id="edit-instructor-id">
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div class="sm:col-span-2">
+                        <label class="block text-xs font-hud uppercase text-hud-muted mb-1">Nome Completo *</label>
+                        <input type="text" id="inst-name" required placeholder="Ex: Carlos Eduardo Silva" class="w-full bg-hud-bg border border-hud-border rounded-lg px-3 py-2 text-sm text-white focus:border-hud-gold focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-hud uppercase text-hud-muted mb-1">Site / Polo *</label>
+                        <select id="inst-site" required class="w-full bg-hud-bg border border-hud-gold/50 rounded-lg px-2.5 py-2 text-sm text-white focus:border-hud-gold focus:outline-none">
+                            <option value="Comércio">Comércio</option>
+                            <option value="São Paulo">São Paulo</option>
+                            <option value="Feira de Santana">Feira de Santana</option>
+                            <option value="Minas Gerais">Minas Gerais</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-hud uppercase text-hud-muted mb-1">E-mail de Login *</label>
+                        <input type="email" id="inst-email" required placeholder="instrutor@empresa.com" class="w-full bg-hud-bg border border-hud-border rounded-lg px-3 py-2 text-sm text-white focus:border-hud-gold focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-hud uppercase text-hud-muted mb-1">Senha de Acesso *</label>
+                        <input type="text" id="inst-password" required placeholder="Ex: 123456" class="w-full bg-hud-bg border border-hud-border rounded-lg px-3 py-2 text-sm text-white focus:border-hud-gold focus:outline-none">
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-hud uppercase text-hud-muted mb-1">Tipo de Líder Imediato *</label>
+                        <select id="inst-leader-type" class="w-full bg-hud-bg border border-hud-border rounded-lg px-3 py-2 text-sm text-white focus:border-hud-gold focus:outline-none">
+                            <option value="Supervisor">Supervisor</option>
+                            <option value="Coordenador">Coordenador (Direto)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-hud uppercase text-hud-muted mb-1">Nome do Líder Imediato *</label>
+                        <input type="text" id="inst-leader-name" required placeholder="Ex: Marcos Vinícius" class="w-full bg-hud-bg border border-hud-border rounded-lg px-3 py-2 text-sm text-white focus:border-hud-gold focus:outline-none">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-hud uppercase text-hud-muted mb-1">Coordenador da Equipe *</label>
+                    <input type="text" id="inst-coordinator" required placeholder="Ex: Fernanda Almeida (Se direto, repita o nome)" class="w-full bg-hud-bg border border-hud-border rounded-lg px-3 py-2 text-sm text-white focus:border-hud-gold focus:outline-none">
+                </div>
+                <div>
+                    <label class="block text-xs font-hud uppercase text-hud-muted mb-1">URL da Foto / Avatar (Opcional)</label>
+                    <input type="url" id="inst-photo" placeholder="https://..." class="w-full bg-hud-bg border border-hud-border rounded-lg px-3 py-2 text-sm text-white focus:border-hud-gold focus:outline-none">
+                </div>
+                <div class="flex justify-end gap-2 pt-3">
+                    <button type="button" onclick="closeModal('modal-novo-instrutor')" class="px-4 py-2 rounded-lg bg-hud-card text-sm text-hud-muted hover:text-white">Cancelar</button>
+                    <button type="submit" class="px-5 py-2 rounded-lg bg-hud-gold text-black font-hud font-bold uppercase text-sm tracking-wider hover:brightness-110">Salvar Cadastro</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal 2: Lançar Treinamento / Atividade e XP -->
+    <div id="modal-lancar-treinamento" class="fixed inset-0 z-50 hidden bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="hud-frame rounded-2xl max-w-lg w-full p-6 border border-hud-purple/50">
+            <div class="flex items-center justify-between mb-4 pb-2 border-b border-hud-border">
+                <h3 class="font-hud font-bold text-xl text-white uppercase tracking-wider">Lançar Treinamento / Atividade</h3>
+                <button type="button" onclick="closeModal('modal-lancar-treinamento')" class="text-hud-muted hover:text-white cursor-pointer"><i class="ph ph-x text-xl"></i></button>
+            </div>
+            
+            <!-- Aviso caso não existam instrutores cadastrados -->
+            <div id="no-instructors-warning" class="hidden p-4 rounded-xl bg-amber-500/10 border border-amber-500/40 text-center space-y-3">
+                <i class="ph-fill ph-warning text-3xl text-hud-gold"></i>
+                <p class="text-sm text-white">Você ainda não possui nenhum instrutor cadastrado para atribuir treinamentos.</p>
+                <button type="button" onclick="closeModal('modal-lancar-treinamento'); openModal('modal-novo-instrutor');" class="px-4 py-2 rounded-lg bg-hud-gold text-black font-hud font-bold uppercase text-xs tracking-wider hover:brightness-110 cursor-pointer">
+                    Cadastrar Primeiro Instrutor Agora
+                </button>
+            </div>
+
+            <form id="form-lancar-treinamento" onsubmit="saveTrainingRecord(event)" class="space-y-3.5">
+                <div>
+                    <label class="block text-xs font-hud uppercase text-hud-muted mb-1">Instrutor *</label>
+                    <select id="tr-instructor-id" required class="w-full bg-hud-bg border border-hud-border rounded-lg px-3 py-2 text-sm text-white focus:border-hud-purple focus:outline-none"></select>
+                </div>
+                <div>
+                    <label class="block text-xs font-hud uppercase text-hud-muted mb-1">Nome do Treinamento / Atividade *</label>
+                    <input type="text" id="tr-title" required placeholder="Ex: Workshop Metodologias Ativas" class="w-full bg-hud-bg border border-hud-border rounded-lg px-3 py-2 text-sm text-white focus:border-hud-purple focus:outline-none">
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-hud uppercase text-hud-muted mb-1">Habilidade Desenvolvida *</label>
+                        <input type="text" id="tr-skill" required placeholder="Ex: Gamificação, Oratória..." class="w-full bg-hud-bg border border-hud-border rounded-lg px-3 py-2 text-sm text-white focus:border-hud-purple focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-hud uppercase text-hud-muted mb-1">Pontos XP da Atividade *</label>
+                        <input type="number" id="tr-xp" required min="10" step="10" value="150" class="w-full bg-hud-bg border border-hud-gold/50 rounded-lg px-3 py-2 text-sm text-hud-gold font-bold focus:outline-none">
+                    </div>
+                </div>
+                <div class="grid grid-cols-3 gap-3">
+                    <div>
+                        <label class="block text-xs font-hud uppercase text-hud-muted mb-1">Data *</label>
+                        <input type="date" id="tr-date" required class="w-full bg-hud-bg border border-hud-border rounded-lg px-2.5 py-2 text-sm text-white focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-hud uppercase text-hud-muted mb-1">Carga Horária (h) *</label>
+                        <input type="number" id="tr-hours" required min="0.5" step="0.5" value="4" class="w-full bg-hud-bg border border-hud-border rounded-lg px-3 py-2 text-sm text-white focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-hud uppercase text-hud-muted mb-1">Status *</label>
+                        <select id="tr-status" class="w-full bg-hud-bg border border-hud-border rounded-lg px-2.5 py-2 text-sm text-white focus:outline-none">
+                            <option value="Concluído">Concluído</option>
+                            <option value="Em Andamento">Em Andamento</option>
+                            <option value="Pendente">Pendente</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="flex justify-end gap-2 pt-3">
+                    <button type="button" onclick="closeModal('modal-lancar-treinamento')" class="px-4 py-2 rounded-lg bg-hud-card text-sm text-hud-muted hover:text-white cursor-pointer">Cancelar</button>
+                    <button type="submit" class="px-5 py-2 rounded-lg bg-hud-purple text-white font-hud font-bold uppercase text-sm tracking-wider hover:brightness-110 cursor-pointer">Registrar & Creditar XP</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal 3: Alterar Foto do Instrutor -->
+    <div id="modal-foto" class="fixed inset-0 z-50 hidden bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="hud-frame rounded-2xl max-w-md w-full p-6">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="font-hud font-bold text-lg text-white uppercase">Atualizar Foto de Perfil</h3>
+                <button onclick="closeModal('modal-foto')" class="text-hud-muted hover:text-white"><i class="ph ph-x text-xl"></i></button>
+            </div>
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-xs font-hud uppercase text-hud-muted mb-1">Cole a URL da Imagem</label>
+                    <input type="url" id="photo-url-input" placeholder="https://exemplo.com/minha-foto.jpg" class="w-full bg-hud-bg border border-hud-border rounded-lg px-3 py-2 text-sm text-white focus:border-hud-gold focus:outline-none">
+                </div>
+                <div>
+                    <span class="block text-xs font-hud uppercase text-hud-muted mb-2">Ou escolha um Avatar Estilizado:</span>
+                    <div class="grid grid-cols-4 gap-2">
+                        <img onclick="selectPresetAvatar(this.src)" src="https://api.dicebear.com/7.x/avataaars/svg?seed=Felix" class="w-14 h-14 rounded-lg bg-hud-bg border border-hud-border hover:border-hud-gold cursor-pointer p-1">
+                        <img onclick="selectPresetAvatar(this.src)" src="https://api.dicebear.com/7.x/avataaars/svg?seed=Aneka" class="w-14 h-14 rounded-lg bg-hud-bg border border-hud-border hover:border-hud-gold cursor-pointer p-1">
+                        <img onclick="selectPresetAvatar(this.src)" src="https://api.dicebear.com/7.x/bottts-neutral/svg?seed=Golem" class="w-14 h-14 rounded-lg bg-hud-bg border border-hud-border hover:border-hud-gold cursor-pointer p-1">
+                        <img onclick="selectPresetAvatar(this.src)" src="https://api.dicebear.com/7.x/avataaars/svg?seed=Jasper" class="w-14 h-14 rounded-lg bg-hud-bg border border-hud-border hover:border-hud-gold cursor-pointer p-1">
+                    </div>
+                </div>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button onclick="closeModal('modal-foto')" class="px-4 py-2 rounded-lg bg-hud-card text-sm text-hud-muted">Cancelar</button>
+                    <button onclick="updateInstructorPhoto()" class="px-4 py-2 rounded-lg bg-hud-gold text-black font-hud font-bold uppercase text-sm">Salvar Foto</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal 4: Cadastrar Conteúdo Online (PDF, PowerPoint, SCORM) -->
+    <div id="modal-novo-conteudo" class="fixed inset-0 z-50 hidden bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="hud-frame rounded-2xl max-w-lg w-full p-6 border border-hud-purple/50">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="font-hud font-bold text-xl text-white uppercase">Novo Conteúdo Online / SCORM</h3>
+                <button onclick="closeModal('modal-novo-conteudo')" class="text-hud-muted hover:text-white"><i class="ph ph-x text-xl"></i></button>
+            </div>
+            <form onsubmit="saveOnlineContent(event)" class="space-y-3.5">
+                <div>
+                    <label class="block text-xs font-hud uppercase text-hud-muted mb-1">Título do Módulo *</label>
+                    <input type="text" id="oc-title" required placeholder="Ex: Game SCORM - Atendimento Inovador" class="w-full bg-hud-bg border border-hud-border rounded-lg px-3 py-2 text-sm text-white focus:outline-none">
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-hud uppercase text-hud-muted mb-1">Formato *</label>
+                        <select id="oc-type" class="w-full bg-hud-bg border border-hud-border rounded-lg px-3 py-2 text-sm text-white focus:outline-none">
+                            <option value="SCORM">Game / Pacote SCORM</option>
+                            <option value="PDF">Apostila / Documento PDF</option>
+                            <option value="PPT">Apresentação PowerPoint / Slides</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-hud uppercase text-hud-muted mb-1">Recompensa XP *</label>
+                        <input type="number" id="oc-xp" required min="10" step="10" value="200" class="w-full bg-hud-bg border border-hud-gold/50 rounded-lg px-3 py-2 text-sm text-hud-gold font-bold focus:outline-none">
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-hud uppercase text-hud-muted mb-1">Habilidade *</label>
+                        <input type="text" id="oc-skill" required placeholder="Ex: Design Instrucional" class="w-full bg-hud-bg border border-hud-border rounded-lg px-3 py-2 text-sm text-white focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-hud uppercase text-hud-muted mb-1">Carga Horária (h) *</label>
+                        <input type="number" id="oc-hours" required min="0.5" step="0.5" value="2" class="w-full bg-hud-bg border border-hud-border rounded-lg px-3 py-2 text-sm text-white focus:outline-none">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-hud uppercase text-hud-muted mb-1">URL do Arquivo / Link SCORM Embed *</label>
+                    <input type="url" id="oc-url" required placeholder="https://... (Link do PDF, Google Slides Embed ou SCORM Cloud)" class="w-full bg-hud-bg border border-hud-border rounded-lg px-3 py-2 text-sm text-white focus:outline-none">
+                </div>
+                <div class="flex justify-end gap-2 pt-3">
+                    <button type="button" onclick="closeModal('modal-novo-conteudo')" class="px-4 py-2 rounded-lg bg-hud-card text-sm text-hud-muted">Cancelar</button>
+                    <button type="submit" class="px-5 py-2 rounded-lg bg-hud-purple text-white font-hud font-bold uppercase text-sm">Publicar na Trilha</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal 5: Player Reprodutor SCORM / PDF / PowerPoint -->
+    <div id="modal-player" class="fixed inset-0 z-50 hidden bg-black/85 backdrop-blur-md flex items-center justify-center p-2 sm:p-6">
+        <div class="hud-frame rounded-2xl w-full max-w-5xl h-[88vh] flex flex-col overflow-hidden border border-hud-purple">
+            <div class="px-5 py-3 bg-hud-panel border-b border-hud-border flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                    <span id="player-badge" class="px-2 py-0.5 rounded bg-hud-purple text-white font-hud font-bold text-xs uppercase">SCORM</span>
+                    <h3 id="player-title" class="font-hud font-bold text-lg text-white uppercase">Reprodutor de Conteúdo</h3>
+                </div>
+                <div class="flex items-center gap-3">
+                    <button id="btn-complete-online" onclick="completeOnlineCourse()" class="px-4 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-black font-hud font-bold uppercase text-xs sm:text-sm tracking-wider transition flex items-center gap-1.5">
+                        <i class="ph-bold ph-check-circle"></i> Concluir & Resgatar <span id="player-xp-reward">0 XP</span>
+                    </button>
+                    <button onclick="closePlayer()" class="p-1.5 rounded-lg bg-hud-card text-hud-muted hover:text-white"><i class="ph ph-x text-xl"></i></button>
+                </div>
+            </div>
+            <!-- Área de Reprodução (Iframe ou Simulador Interativo SCORM) -->
+            <div id="player-viewport" class="flex-1 bg-[#0b0c10] relative flex items-center justify-center overflow-hidden">
+                <!-- Preenchido dinamicamente -->
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal 6: Cadastrar Prêmio na Loja Trimestral -->
+    <div id="modal-novo-premio" class="fixed inset-0 z-50 hidden bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="hud-frame rounded-2xl max-w-md w-full p-6 border border-hud-gold/50">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="font-hud font-bold text-xl text-white uppercase">Cadastrar Prêmio Trimestral</h3>
+                <button onclick="closeModal('modal-novo-premio')" class="text-hud-muted hover:text-white"><i class="ph ph-x text-xl"></i></button>
+            </div>
+            <form onsubmit="saveStoreItem(event)" class="space-y-3.5">
+                <div>
+                    <label class="block text-xs font-hud uppercase text-hud-muted mb-1">Nome do Prêmio *</label>
+                    <input type="text" id="st-title" required placeholder="Ex: Fone Bluetooth Noise Cancelling" class="w-full bg-hud-bg border border-hud-border rounded-lg px-3 py-2 text-sm text-white focus:outline-none">
+                </div>
+                <div>
+                    <label class="block text-xs font-hud uppercase text-hud-muted mb-1">Descrição *</label>
+                    <input type="text" id="st-desc" required placeholder="Ex: Prêmio exclusivo para instrutores Nível 3+" class="w-full bg-hud-bg border border-hud-border rounded-lg px-3 py-2 text-sm text-white focus:outline-none">
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-hud uppercase text-hud-muted mb-1">Custo em Pontos XP *</label>
+                        <input type="number" id="st-cost" required min="50" step="50" value="500" class="w-full bg-hud-bg border border-hud-gold/50 rounded-lg px-3 py-2 text-sm text-hud-gold font-bold focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-hud uppercase text-hud-muted mb-1">Nível Mínimo *</label>
+                        <select id="st-min-level" class="w-full bg-hud-bg border border-hud-border rounded-lg px-3 py-2 text-sm text-white focus:outline-none">
+                            <option value="1">Nível 1+</option>
+                            <option value="2">Nível 2+</option>
+                            <option value="3">Nível 3+</option>
+                            <option value="4">Nível 4+</option>
+                            <option value="5">Nível 5+</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="flex justify-end gap-2 pt-3">
+                    <button type="button" onclick="closeModal('modal-novo-premio')" class="px-4 py-2 rounded-lg bg-hud-card text-sm text-hud-muted">Cancelar</button>
+                    <button type="submit" class="px-5 py-2 rounded-lg bg-hud-gold text-black font-hud font-bold uppercase text-sm">Salvar na Loja</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal 7: Gerenciar / Cadastrar Administradores -->
+    <div id="modal-gerenciar-admins" class="fixed inset-0 z-50 hidden bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="hud-frame rounded-2xl max-w-lg w-full p-6 border border-hud-purple/50">
+            <div class="flex items-center justify-between mb-4 pb-2 border-b border-hud-border">
+                <h3 class="font-hud font-bold text-xl text-white uppercase tracking-wider flex items-center gap-2">
+                    <i class="ph-fill ph-shield-star text-hud-purple"></i> Administradores Metodologia
+                </h3>
+                <button onclick="closeModal('modal-gerenciar-admins')" class="text-hud-muted hover:text-white"><i class="ph ph-x text-xl"></i></button>
+            </div>
+
+            <form onsubmit="saveAdminUser(event)" class="space-y-3 mb-5 pb-5 border-b border-hud-border">
+                <div>
+                    <label class="block text-xs font-hud uppercase text-hud-muted mb-1">Nome do Administrador *</label>
+                    <input type="text" id="adm-name" required placeholder="Ex: J. Machado" class="w-full bg-hud-bg border border-hud-border rounded-lg px-3 py-2 text-sm text-white focus:border-hud-purple focus:outline-none">
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-hud uppercase text-hud-muted mb-1">E-mail de Login *</label>
+                        <input type="email" id="adm-email" required placeholder="nome@catedraeducacional.com" class="w-full bg-hud-bg border border-hud-border rounded-lg px-3 py-2 text-sm text-white focus:border-hud-purple focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-hud uppercase text-hud-muted mb-1">Senha de Acesso *</label>
+                        <input type="text" id="adm-password" required placeholder="Senha segura" class="w-full bg-hud-bg border border-hud-border rounded-lg px-3 py-2 text-sm text-white focus:border-hud-purple focus:outline-none">
+                    </div>
+                </div>
+                <div class="flex justify-end pt-1">
+                    <button type="submit" class="px-4 py-2 rounded-lg bg-hud-purple text-white font-hud font-bold uppercase text-xs tracking-wider hover:brightness-110 flex items-center gap-1.5">
+                        <i class="ph-bold ph-plus"></i> Cadastrar Novo Admin
+                    </button>
+                </div>
+            </form>
+
+            <div>
+                <span class="block text-xs font-hud uppercase text-hud-muted mb-2">Administradores Ativos no Sistema</span>
+                <div id="admins-list-container" class="space-y-2 max-h-48 overflow-y-auto pr-1">
+                    <!-- Lista preenchida via JS -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal 8: Configurar Conexão Banco Google (Firebase) para Google Sites -->
+    <div id="modal-config-nuvem" class="fixed inset-0 z-50 hidden bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="hud-frame rounded-2xl max-w-lg w-full p-6 border border-emerald-500/40">
+            <div class="flex items-center justify-between mb-4 pb-2 border-b border-hud-border">
+                <h3 class="font-hud font-bold text-xl text-white uppercase tracking-wider flex items-center gap-2">
+                    <i class="ph-fill ph-cloud-check text-emerald-400"></i> Conectar Banco Google (Firebase)
+                </h3>
+                <button type="button" onclick="closeModal('modal-config-nuvem')" class="text-hud-muted hover:text-white cursor-pointer"><i class="ph ph-x text-xl"></i></button>
+            </div>
+            
+            <div class="space-y-3 text-xs text-hud-muted mb-4">
+                <p class="leading-relaxed">
+                    Cole abaixo o bloco <strong class="text-white">firebaseConfig</strong> copiado do console do Firebase (pode colar o trecho completo com <code class="text-emerald-300">const firebaseConfig = { ... };</code> ou apenas o JSON entre chaves).
+                </p>
+                <div class="p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-200 flex items-center justify-between">
+                    <span>Status Atual: <strong id="cloud-modal-status">Verificando...</strong></span>
+                    <button type="button" onclick="clearCustomFirebaseConfig()" class="text-[11px] underline text-rose-300 hover:text-rose-200 cursor-pointer">Remover Chave</button>
+                </div>
+            </div>
+
+            <form onsubmit="saveCustomFirebaseConfig(event)" class="space-y-4">
+                <div>
+                    <label class="block text-xs font-hud uppercase text-hud-muted mb-1">Código firebaseConfig *</label>
+                    <textarea id="firebase-config-textarea" rows="7" required placeholder='Cole o bloco completo ou apenas as linhas de configuração, ex:
+{
+  apiKey: "AIzaSy...",
+  authDomain: "seu-projeto.firebaseapp.com",
+  projectId: "seu-projeto",
+  appId: "1:123456789:web:abcdef"
+}' class="w-full bg-hud-bg border border-hud-border rounded-lg p-3 text-xs font-mono text-emerald-300 focus:border-emerald-400 focus:outline-none"></textarea>
+                </div>
+
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" onclick="closeModal('modal-config-nuvem')" class="px-4 py-2 rounded-lg bg-hud-card text-sm text-hud-muted hover:text-white cursor-pointer">Cancelar</button>
+                    <button type="submit" class="px-5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-hud font-bold uppercase text-sm tracking-wider transition flex items-center gap-1.5 cursor-pointer">
+                        <i class="ph-bold ph-plugs-connected"></i> Salvar e Conectar
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ========================================================================= -->
+    <!-- LÓGICA DA APLICAÇÃO + INTEGRAÇÃO FIRESTORE (BANCO DE DADOS GOOGLE)        -->
+    <!-- ========================================================================= -->
+    <script type="module">
+        import { initializeApp, getApps, deleteApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, collection, doc, setDoc, addDoc, updateDoc, deleteDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Detecta configuração do ambiente OU configuração personalizada salva pelo usuário (Google Sites)
+        function resolveFirebaseConfig() {
+            const customSaved = localStorage.getItem('nexus_custom_firebase_config');
+            if (customSaved) {
+                try {
+                    return { config: JSON.parse(customSaved), isCustom: true };
+                } catch (e) {
+                    console.warn("Configuração Firebase salva inválida:", e);
+                }
+            }
+            if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+                return { config: JSON.parse(__firebase_config), isCustom: false };
+            }
+            return { config: null, isCustom: false };
+        }
+
+        let resolvedInit = resolveFirebaseConfig();
+        let firebaseConfig = resolvedInit.config;
+        let isCustomFirebaseConfig = resolvedInit.isCustom;
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'metodologia-inovacao-hud';
+
+        let db = null;
+        let auth = null;
+        let currentUser = null;
+        let activeUnsubscribers = [];
+
+        // Estado Global da Plataforma
+        window.appState = {
+            isAuthenticated: false,
+            role: 'metodologia', // 'metodologia' | 'instrutor'
+            loggedInstructorId: null,
+            selectedInstructorId: null,
+            activeOnlineCourse: null,
+            admins: [],
+            instructors: [],
+            trainings: [],
+            onlineCourses: [],
+            storeItems: [],
+            redemptions: []
+        };
+
+        const SITES_LIST = ['Comércio', 'São Paulo', 'Feira de Santana', 'Minas Gerais'];
+
+        // Credenciais Mestras e Administrador Principal Pré-Configurado
+        const MASTER_ADMIN = {
+            email: 'admin@metodologia.com',
+            password: 'admin@123',
+            name: 'Chave Mestra Metodologia'
+        };
+
+        const PRIMARY_ADMIN = {
+            email: 'jmachado@catedraeducacional.com',
+            password: 'M@nstrosa666',
+            name: 'J. Machado (Metodologia)'
+        };
+
+        // Tabela de Níveis de Progressão
+        const LEVELS = [
+            { level: 1, title: 'Iniciante Metodológico', minXp: 0 },
+            { level: 2, title: 'Facilitador Ativo', minXp: 500 },
+            { level: 3, title: 'Especialista Didático', minXp: 1200 },
+            { level: 4, title: 'Mentor de Aprendizagem', minXp: 2200 },
+            { level: 5, title: 'Estrategista Educacional', minXp: 3500 },
+            { level: 6, title: 'Arquiteto de Inovação', minXp: 5000 },
+            { level: 7, title: 'Mestre da Metodologia', minXp: 7000 }
+        ];
+
+        function calculateLevelInfo(xp) {
+            let current = LEVELS[0];
+            let next = LEVELS[1];
+            for (let i = 0; i < LEVELS.length; i++) {
+                if (xp >= LEVELS[i].minXp) {
+                    current = LEVELS[i];
+                    next = LEVELS[i + 1] || null;
+                }
+            }
+            let progress = 100;
+            if (next) {
+                const span = next.minXp - current.minXp;
+                const earned = xp - current.minXp;
+                progress = Math.min(100, Math.max(0, Math.round((earned / span) * 100)));
+            }
+            return { current, next, progress };
+        }
+
+        // =====================================================================
+        // LEITOR FLEXÍVEL DE CONFIGURAÇÃO FIREBASE (JSON OU BLOCO JS)
+        // =====================================================================
+        function parseFirebaseConfigInput(rawText) {
+            if (!rawText || typeof rawText !== 'string') return null;
+            let cleaned = rawText.trim();
+
+            // Tenta extrair entre { e } caso exista
+            const firstBrace = cleaned.indexOf('{');
+            const lastBrace = cleaned.lastIndexOf('}');
+            if (firstBrace !== -1 && lastBrace !== -1 && lastBrace > firstBrace) {
+                cleaned = cleaned.substring(firstBrace + 1, lastBrace);
+            }
+
+            // Extrai pares chave: "valor" ou chave: 'valor'
+            const result = {};
+            const regex = /["']?([a-zA-Z0-9_]+)["']?\s*:\s*["']([^"']+)["']/g;
+            let match;
+            while ((match = regex.exec(cleaned)) !== null) {
+                result[match[1]] = match[2].trim();
+            }
+
+            if (result.apiKey && result.projectId) {
+                return result;
+            }
+            return null;
+        }
+
+        window.saveCustomFirebaseConfig = async function(e) {
+            e.preventDefault();
+            const raw = document.getElementById('firebase-config-textarea').value;
+            const parsed = parseFirebaseConfigInput(raw);
+
+            if (!parsed) {
+                showToast("Formato inválido. Certifique-se de incluir apiKey e projectId.", "error");
+                return;
+            }
+
+            localStorage.setItem('nexus_custom_firebase_config', JSON.stringify(parsed));
+            closeModal('modal-config-nuvem');
+            showToast(`Conectando ao projeto ${parsed.projectId}...`, "info");
+            await initDatabase();
+        };
+
+        window.clearCustomFirebaseConfig = async function() {
+            localStorage.removeItem('nexus_custom_firebase_config');
+            document.getElementById('firebase-config-textarea').value = '';
+            closeModal('modal-config-nuvem');
+            showToast("Chave personalizada removida.", "info");
+            await initDatabase();
+        };
+
+        // =====================================================================
+        // INICIALIZAÇÃO E CONFIGURAÇÃO DO BANCO DE DADOS GOOGLE (FIRESTORE)
+        // =====================================================================
+        async function initDatabase() {
+            const statusBadge = document.getElementById('db-status-badge');
+            const resolved = resolveFirebaseConfig();
+            firebaseConfig = resolved.config;
+            isCustomFirebaseConfig = resolved.isCustom;
+
+            activeUnsubscribers.forEach(unsub => { try { unsub(); } catch(e){} });
+            activeUnsubscribers = [];
+
+            if (!firebaseConfig || !firebaseConfig.apiKey || !firebaseConfig.projectId) {
+                db = null;
+                auth = null;
+                currentUser = null;
+                if (statusBadge) {
+                    statusBadge.className = "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs bg-amber-500/10 text-amber-400 border border-amber-500/30";
+                    statusBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-400"></span> Modo Local (Clique em "Configurar Nuvem")`;
+                }
+                loadLocalStorageFallback();
+                return;
+            }
+
+            try {
+                const existingApps = getApps();
+                for (const existingApp of existingApps) {
+                    await deleteApp(existingApp);
+                }
+
+                const app = initializeApp(firebaseConfig);
+                auth = getAuth(app);
+                db = getFirestore(app);
+
+                if (!isCustomFirebaseConfig && typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    try {
+                        await signInAnonymously(auth);
+                    } catch (authErr) {
+                        if (authErr.code === 'auth/configuration-not-found' || authErr.code === 'auth/admin-restricted-operation') {
+                            currentUser = { uid: 'firestore-public-user' };
+                            if (statusBadge) {
+                                statusBadge.className = "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs bg-emerald-500/10 text-emerald-400 border border-emerald-500/30";
+                                statusBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span> Conectado à Nuvem (${firebaseConfig.projectId})`;
+                            }
+                            setupRealtimeListeners();
+                            return;
+                        }
+                        throw authErr;
+                    }
+                }
+
+                onAuthStateChanged(auth, (user) => {
+                    if (user) {
+                        currentUser = user;
+                        if (statusBadge) {
+                            statusBadge.className = "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs bg-emerald-500/10 text-emerald-400 border border-emerald-500/30";
+                            statusBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span> Conectado à Nuvem (${firebaseConfig.projectId})`;
+                        }
+                        setupRealtimeListeners();
+                    }
+                });
+            } catch (err) {
+                console.warn("Aviso ao conectar Firebase:", err.message);
+                if (statusBadge) {
+                    statusBadge.className = "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs bg-amber-500/10 text-amber-400 border border-amber-500/30";
+                    statusBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-400"></span> Modo Local (Verifique Firestore)`;
+                }
+                loadLocalStorageFallback();
+            }
+        }
+
+        function loadLocalStorageFallback() {
+            try {
+                const saved = localStorage.getItem('nexus_hud_data_v3');
+                if (saved) {
+                    const parsed = JSON.parse(saved);
+                    window.appState.admins = parsed.admins || [];
+                    window.appState.instructors = parsed.instructors || [];
+                    window.appState.trainings = parsed.trainings || [];
+                    window.appState.onlineCourses = parsed.onlineCourses || [];
+                    window.appState.storeItems = parsed.storeItems || [];
+                    window.appState.redemptions = parsed.redemptions || [];
+                    if (!window.appState.selectedInstructorId && window.appState.instructors.length > 0) {
+                        window.appState.selectedInstructorId = window.appState.instructors[0].id;
+                    }
+                    refreshAllUI();
+                }
+            } catch (e) {
+                console.warn("Erro ao carregar cache local:", e);
+            }
+        }
+
+        function syncToLocalCache() {
+            try {
+                localStorage.setItem('nexus_hud_data_v3', JSON.stringify({
+                    admins: window.appState.admins,
+                    instructors: window.appState.instructors,
+                    trainings: window.appState.trainings,
+                    onlineCourses: window.appState.onlineCourses,
+                    storeItems: window.appState.storeItems,
+                    redemptions: window.appState.redemptions
+                }));
+            } catch (e) {
+                console.warn("Erro ao salvar cache local:", e);
+            }
+        }
+
+        function getColRef(colName) {
+            return collection(db, 'artifacts', appId, 'public', 'data', colName);
+        }
+
+        function setupRealtimeListeners() {
+            activeUnsubscribers.push(onSnapshot(getColRef('admins'), (snap) => {
+                window.appState.admins = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+                syncToLocalCache();
+                renderAdminsList();
+            }));
+
+            activeUnsubscribers.push(onSnapshot(getColRef('instructors'), (snap) => {
+                window.appState.instructors = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+                if (window.appState.role === 'instrutor' && window.appState.loggedInstructorId) {
+                    window.appState.selectedInstructorId = window.appState.loggedInstructorId;
+                } else if (!window.appState.selectedInstructorId && window.appState.instructors.length > 0) {
+                    window.appState.selectedInstructorId = window.appState.instructors[0].id;
+                }
+                syncToLocalCache();
+                refreshAllUI();
+            }));
+
+            activeUnsubscribers.push(onSnapshot(getColRef('trainings'), (snap) => {
+                window.appState.trainings = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+                syncToLocalCache();
+                refreshAllUI();
+            }));
+
+            activeUnsubscribers.push(onSnapshot(getColRef('onlineCourses'), (snap) => {
+                window.appState.onlineCourses = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+                syncToLocalCache();
+                renderOnlineCourses();
+            }));
+
+            activeUnsubscribers.push(onSnapshot(getColRef('storeItems'), (snap) => {
+                window.appState.storeItems = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+                syncToLocalCache();
+                renderStore();
+            }));
+
+            activeUnsubscribers.push(onSnapshot(getColRef('redemptions'), (snap) => {
+                window.appState.redemptions = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+                syncToLocalCache();
+                renderStore();
+            }));
+        }
+
+        // =====================================================================
+        // LÓGICA DE LOGIN UNIFICADO E CONTROLE DE SESSÃO
+        // =====================================================================
+        window.hideLoginErrors = function() {
+            const errEl = document.getElementById('unified-login-error');
+            if (errEl) errEl.classList.add('hidden');
+        };
+
+        window.handleUnifiedLogin = function(e) {
+            e.preventDefault();
+            hideLoginErrors();
+            const email = document.getElementById('login-email-input').value.trim().toLowerCase();
+            const pass = document.getElementById('login-pass-input').value.trim();
+
+            let authenticatedAdminName = null;
+            if (email === MASTER_ADMIN.email && pass === MASTER_ADMIN.password) {
+                authenticatedAdminName = MASTER_ADMIN.name;
+            } else if (email === PRIMARY_ADMIN.email && pass === PRIMARY_ADMIN.password) {
+                authenticatedAdminName = PRIMARY_ADMIN.name;
+            } else {
+                const dbAdmin = window.appState.admins.find(
+                    a => (a.email || '').toLowerCase() === email && (a.password || '') === pass
+                );
+                if (dbAdmin) authenticatedAdminName = dbAdmin.name;
+            }
+
+            if (authenticatedAdminName) {
+                window.appState.isAuthenticated = true;
+                window.appState.loggedInstructorId = null;
+                setRole('metodologia');
+                document.getElementById('logged-user-name').textContent = authenticatedAdminName;
+                document.getElementById('login-screen').classList.add('hidden');
+                document.getElementById('app-shell').classList.remove('hidden');
+                document.getElementById('form-login-unified').reset();
+                switchTab('hud');
+                refreshAllUI();
+                showToast(`Bem-vindo(a), ${authenticatedAdminName}!`, "success");
+                return;
+            }
+
+            const foundInstructor = window.appState.instructors.find(
+                i => (i.email || '').toLowerCase() === email && (i.password || '') === pass
+            );
+
+            if (foundInstructor) {
+                window.appState.isAuthenticated = true;
+                window.appState.loggedInstructorId = foundInstructor.id;
+                window.appState.selectedInstructorId = foundInstructor.id;
+                setRole('instrutor');
+                document.getElementById('logged-user-name').textContent = foundInstructor.name;
+                document.getElementById('login-screen').classList.add('hidden');
+                document.getElementById('app-shell').classList.remove('hidden');
+                document.getElementById('form-login-unified').reset();
+                switchTab('hud');
+                refreshAllUI();
+                showToast(`Bem-vindo(a), ${foundInstructor.name}!`, "success");
+                return;
+            }
+
+            document.getElementById('unified-login-error').classList.remove('hidden');
+            showToast("Algum dos campos (e-mail ou senha) está incorreto.", "error");
+        };
+
+        window.logoutUser = function() {
+            window.appState.isAuthenticated = false;
+            window.appState.loggedInstructorId = null;
+            document.getElementById('app-shell').classList.add('hidden');
+            document.getElementById('login-screen').classList.remove('hidden');
+            showToast("Sessão encerrada com segurança.", "info");
+        };
+
+        // =====================================================================
+        // FUNÇÕES DE CRUD NO BANCO DE DADOS (COM FALLBACK EM MEMÓRIA SE OFFLINE)
+        // =====================================================================
+        function persistLocalFallback(collectionName, item, id = null) {
+            if (id) {
+                const idx = window.appState[collectionName].findIndex(x => x.id === id);
+                if (idx >= 0) window.appState[collectionName][idx] = { id, ...item };
+            } else {
+                const newId = 'local_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+                window.appState[collectionName].push({ id: newId, ...item });
+                if (collectionName === 'instructors' && !window.appState.selectedInstructorId) {
+                    window.appState.selectedInstructorId = newId;
+                }
+            }
+            syncToLocalCache();
+            refreshAllUI();
+            renderAdminsList();
+        }
+
+        window.saveAdminUser = async function(e) {
+            e.preventDefault();
+            try {
+                const payload = {
+                    name: document.getElementById('adm-name').value.trim(),
+                    email: document.getElementById('adm-email').value.trim().toLowerCase(),
+                    password: document.getElementById('adm-password').value.trim(),
+                    createdAt: new Date().toISOString()
+                };
+
+                if (payload.email === PRIMARY_ADMIN.email || payload.email === MASTER_ADMIN.email ||
+                    window.appState.admins.some(a => (a.email || '').toLowerCase() === payload.email)) {
+                    showToast("Este e-mail já está cadastrado como Administrador.", "error");
+                    return;
+                }
+
+                if (db && currentUser) {
+                    await addDoc(getColRef('admins'), payload);
+                } else {
+                    persistLocalFallback('admins', payload);
+                }
+                e.target.reset();
+                showToast("Novo Administrador cadastrado!", "success");
+            } catch (err) {
+                console.error(err);
+                showToast("Erro ao cadastrar administrador.", "error");
+            }
+        };
+
+        window.deleteAdminUser = async function(id) {
+            try {
+                if (db && currentUser && !id.startsWith('local_')) {
+                    await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'admins', id));
+                } else {
+                    window.appState.admins = window.appState.admins.filter(a => a.id !== id);
+                    syncToLocalCache();
+                    renderAdminsList();
+                }
+                showToast("Administrador removido.", "info");
+            } catch (err) {
+                console.error(err);
+                showToast("Erro ao remover administrador.", "error");
+            }
+        };
+
+        window.saveInstructor = async function(e) {
+            e.preventDefault();
+            try {
+                const id = document.getElementById('edit-instructor-id').value;
+                const payload = {
+                    name: document.getElementById('inst-name').value.trim(),
+                    site: document.getElementById('inst-site').value,
+                    email: document.getElementById('inst-email').value.trim().toLowerCase(),
+                    password: document.getElementById('inst-password').value.trim(),
+                    leaderType: document.getElementById('inst-leader-type').value,
+                    leaderName: document.getElementById('inst-leader-name').value.trim(),
+                    coordinator: document.getElementById('inst-coordinator').value.trim(),
+                    photoUrl: document.getElementById('inst-photo').value.trim() || `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(document.getElementById('inst-name').value)}`
+                };
+
+                if (db && currentUser) {
+                    if (id && !id.startsWith('local_')) {
+                        await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'instructors', id), payload);
+                        showToast("Instrutor atualizado com sucesso!", "success");
+                    } else {
+                        const docRef = await addDoc(getColRef('instructors'), { ...payload, createdAt: new Date().toISOString() });
+                        window.appState.selectedInstructorId = docRef.id;
+                        showToast("Novo instrutor cadastrado!", "success");
+                    }
+                } else {
+                    persistLocalFallback('instructors', payload, id || null);
+                    showToast("Instrutor salvo com sucesso!", "success");
+                }
+                closeModal('modal-novo-instrutor');
+                e.target.reset();
+                document.getElementById('edit-instructor-id').value = '';
+            } catch (err) {
+                console.error(err);
+                showToast("Erro ao salvar instrutor.", "error");
+            }
+        };
+
+        window.updateInstructorPhoto = async function() {
+            const url = document.getElementById('photo-url-input').value.trim();
+            if (!url || !window.appState.selectedInstructorId) return;
+            try {
+                if (db && currentUser && !window.appState.selectedInstructorId.startsWith('local_')) {
+                    await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'instructors', window.appState.selectedInstructorId), {
+                        photoUrl: url
+                    });
+                } else {
+                    const inst = window.appState.instructors.find(i => i.id === window.appState.selectedInstructorId);
+                    if (inst) inst.photoUrl = url;
+                    syncToLocalCache();
+                    refreshAllUI();
+                }
+                closeModal('modal-foto');
+                showToast("Foto atualizada!", "success");
+            } catch (err) {
+                console.error(err);
+                showToast("Erro ao atualizar foto.", "error");
+            }
+        };
+
+        window.saveTrainingRecord = async function(e) {
+            e.preventDefault();
+            try {
+                const payload = {
+                    instructorId: document.getElementById('tr-instructor-id').value,
+                    title: document.getElementById('tr-title').value.trim(),
+                    skill: document.getElementById('tr-skill').value.trim(),
+                    xp: Number(document.getElementById('tr-xp').value),
+                    date: document.getElementById('tr-date').value,
+                    hours: Number(document.getElementById('tr-hours').value),
+                    status: document.getElementById('tr-status').value,
+                    createdAt: new Date().toISOString()
+                };
+
+                if (db && currentUser) {
+                    await addDoc(getColRef('trainings'), payload);
+                } else {
+                    persistLocalFallback('trainings', payload);
+                }
+                closeModal('modal-lancar-treinamento');
+                e.target.reset();
+                showToast(`Treinamento registrado (+${payload.xp} XP)!`, "success");
+            } catch (err) {
+                console.error(err);
+                showToast("Erro ao lançar treinamento.", "error");
+            }
+        };
+
+        window.deleteTraining = async function(trainingId) {
+            try {
+                if (db && currentUser && !trainingId.startsWith('local_')) {
+                    await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'trainings', trainingId));
+                } else {
+                    window.appState.trainings = window.appState.trainings.filter(t => t.id !== trainingId);
+                    syncToLocalCache();
+                    refreshAllUI();
+                }
+                showToast("Registro removido.", "info");
+            } catch (err) {
+                console.error(err);
+                showToast("Erro ao excluir registro.", "error");
+            }
+        };
+
+        window.saveOnlineContent = async function(e) {
+            e.preventDefault();
+            try {
+                const payload = {
+                    title: document.getElementById('oc-title').value.trim(),
+                    type: document.getElementById('oc-type').value,
+                    xp: Number(document.getElementById('oc-xp').value),
+                    skill: document.getElementById('oc-skill').value.trim(),
+                    hours: Number(document.getElementById('oc-hours').value),
+                    url: document.getElementById('oc-url').value.trim(),
+                    createdAt: new Date().toISOString()
+                };
+                if (db && currentUser) {
+                    await addDoc(getColRef('onlineCourses'), payload);
+                } else {
+                    persistLocalFallback('onlineCourses', payload);
+                }
+                closeModal('modal-novo-conteudo');
+                e.target.reset();
+                showToast("Conteúdo publicado na trilha!", "success");
+            } catch (err) {
+                console.error(err);
+                showToast("Erro ao salvar conteúdo online.", "error");
+            }
+        };
+
+        window.saveStoreItem = async function(e) {
+            e.preventDefault();
+            try {
+                const payload = {
+                    title: document.getElementById('st-title').value.trim(),
+                    description: document.getElementById('st-desc').value.trim(),
+                    cost: Number(document.getElementById('st-cost').value),
+                    minLevel: Number(document.getElementById('st-min-level').value),
+                    createdAt: new Date().toISOString()
+                };
+                if (db && currentUser) {
+                    await addDoc(getColRef('storeItems'), payload);
+                } else {
+                    persistLocalFallback('storeItems', payload);
+                }
+                closeModal('modal-novo-premio');
+                e.target.reset();
+                showToast("Prêmio cadastrado na Loja Trimestral!", "success");
+            } catch (err) {
+                console.error(err);
+                showToast("Erro ao cadastrar prêmio.", "error");
+            }
+        };
+
+        window.redeemStoreItem = async function(itemId) {
+            const inst = getSelectedInstructorMetrics();
+            const item = window.appState.storeItems.find(i => i.id === itemId);
+            if (!inst || !item) return;
+
+            if (inst.levelInfo.current.level < item.minLevel) {
+                showToast(`Requer Nível ${item.minLevel} para resgatar este prêmio.`, "error");
+                return;
+            }
+            if (inst.availablePoints < item.cost) {
+                showToast("Saldo de pontos insuficiente.", "error");
+                return;
+            }
+
+            try {
+                const payload = {
+                    instructorId: inst.id,
+                    instructorName: inst.name,
+                    itemId: item.id,
+                    itemTitle: item.title,
+                    cost: item.cost,
+                    date: new Date().toISOString().split('T')[0],
+                    status: 'Solicitado'
+                };
+                if (db && currentUser) {
+                    await addDoc(getColRef('redemptions'), payload);
+                } else {
+                    persistLocalFallback('redemptions', payload);
+                }
+                showToast(`Resgate de "${item.title}" confirmado!`, "success");
+            } catch (err) {
+                console.error(err);
+                showToast("Erro ao processar resgate.", "error");
+            }
+        };
+
+        window.openCoursePlayer = function(courseId) {
+            const course = window.appState.onlineCourses.find(c => c.id === courseId);
+            if (!course) return;
+            window.appState.activeOnlineCourse = course;
+
+            document.getElementById('player-badge').textContent = course.type;
+            document.getElementById('player-title').textContent = course.title;
+            document.getElementById('player-xp-reward').textContent = `+${course.xp} XP`;
+
+            const viewport = document.getElementById('player-viewport');
+            viewport.innerHTML = `
+                <iframe src="${course.url}" class="w-full h-full border-0 bg-white" allowfullscreen></iframe>
+            `;
+            document.getElementById('modal-player').classList.remove('hidden');
+        };
+
+        window.closePlayer = function() {
+            document.getElementById('modal-player').classList.add('hidden');
+            document.getElementById('player-viewport').innerHTML = '';
+            window.appState.activeOnlineCourse = null;
+        };
+
+        window.completeOnlineCourse = async function() {
+            const course = window.appState.activeOnlineCourse;
+            const instId = window.appState.selectedInstructorId;
+            if (!course || !instId) {
+                showToast("Selecione um instrutor antes de concluir.", "error");
+                return;
+            }
+
+            try {
+                const payload = {
+                    instructorId: instId,
+                    title: `[Online - ${course.type}] ${course.title}`,
+                    skill: course.skill,
+                    xp: Number(course.xp),
+                    date: new Date().toISOString().split('T')[0],
+                    hours: Number(course.hours),
+                    status: 'Concluído',
+                    createdAt: new Date().toISOString()
+                };
+                if (db && currentUser) {
+                    await addDoc(getColRef('trainings'), payload);
+                } else {
+                    persistLocalFallback('trainings', payload);
+                }
+                closePlayer();
+                showToast(`Módulo concluído! +${course.xp} XP creditados.`, "success");
+            } catch (err) {
+                console.error(err);
+                showToast("Erro ao registrar conclusão.", "error");
+            }
+        };
+
+        // =====================================================================
+        // CONTROLE DE PERFIL (METODOLOGIA VS INSTRUTOR) E NAVEGAÇÃO
+        // =====================================================================
+        window.setRole = function(role) {
+            window.appState.role = role;
+            const isAdmin = role === 'metodologia';
+
+            document.querySelectorAll('.admin-only').forEach(el => {
+                if (isAdmin) el.classList.remove('hidden');
+                else el.classList.add('hidden');
+            });
+
+            const centerCol = document.getElementById('center-hud-col');
+            if (centerCol) {
+                if (isAdmin) {
+                    centerCol.classList.remove('lg:col-span-8');
+                    centerCol.classList.add('lg:col-span-5');
+                } else {
+                    centerCol.classList.remove('lg:col-span-5');
+                    centerCol.classList.add('lg:col-span-8');
+                }
+            }
+
+            const roleBadge = document.getElementById('logged-role-badge');
+            const indicatorText = document.getElementById('role-indicator-text');
+            if (roleBadge) {
+                roleBadge.textContent = isAdmin ? 'Metodologia (Admin)' : 'Instrutor';
+                roleBadge.className = isAdmin
+                    ? 'px-2 py-0.5 rounded text-[10px] font-hud font-bold uppercase tracking-wider bg-hud-purple text-white'
+                    : 'px-2 py-0.5 rounded text-[10px] font-hud font-bold uppercase tracking-wider bg-hud-gold text-black';
+            }
+            if (indicatorText) {
+                indicatorText.innerHTML = isAdmin
+                    ? `Você está no modo <strong class="text-hud-purple">Metodologia & Inovação</strong> (Edição habilitada).`
+                    : `Visão de <strong class="text-hud-gold">Instrutor</strong> (Acompanhamento de progressão e resgates).`;
+            }
+        };
+
+        window.switchTab = function(tabName) {
+            document.querySelectorAll('.tab-content').forEach(sec => sec.classList.add('hidden'));
+            document.querySelectorAll('.nav-btn').forEach(btn => {
+                btn.classList.remove('border-hud-gold', 'text-hud-gold');
+                btn.classList.add('border-transparent', 'text-hud-muted');
+            });
+
+            const targetSec = document.getElementById(`tab-${tabName}`);
+            const targetBtn = document.getElementById(`nav-${tabName}`);
+            if (targetSec) targetSec.classList.remove('hidden');
+            if (targetBtn) {
+                targetBtn.classList.remove('border-transparent', 'text-hud-muted');
+                targetBtn.classList.add('border-hud-gold', 'text-hud-gold');
+            }
+
+            if (tabName === 'sites') renderSitesTab();
+            if (tabName === 'online') renderOnlineCourses();
+            if (tabName === 'loja') renderStore();
+            if (tabName === 'relatorios') renderReports();
+        };
+
+        window.getSelectedInstructorMetrics = function() {
+            const inst = window.appState.instructors.find(i => i.id === window.appState.selectedInstructorId);
+            if (!inst) return null;
+
+            const instTrainings = window.appState.trainings.filter(t => t.instructorId === inst.id);
+            const completed = instTrainings.filter(t => t.status === 'Concluído');
+            const totalXp = completed.reduce((acc, t) => acc + (Number(t.xp) || 0), 0);
+            const totalHours = completed.reduce((acc, t) => acc + (Number(t.hours) || 0), 0);
+            const spentPoints = window.appState.redemptions
+                .filter(r => r.instructorId === inst.id)
+                .reduce((acc, r) => acc + (Number(r.cost) || 0), 0);
+
+            const availablePoints = Math.max(0, totalXp - spentPoints);
+            const skills = [...new Set(completed.map(t => t.skill).filter(Boolean))];
+            const levelInfo = calculateLevelInfo(totalXp);
+
+            return {
+                ...inst,
+                trainings: instTrainings,
+                totalXp,
+                totalHours,
+                availablePoints,
+                skills,
+                levelInfo
+            };
+        };
+
+        window.selectInstructor = function(id) {
+            window.appState.selectedInstructorId = id;
+            refreshAllUI();
+        };
+
+        // =====================================================================
+        // RENDERIZAÇÃO DA INTERFACE (HUD, SITES, CURSOS, LOJA, RELATÓRIOS)
+        // =====================================================================
+        window.refreshAllUI = function() {
+            renderInstructorList();
+            renderSelectedInstructorHUD();
+            renderSitesTab();
+            renderOnlineCourses();
+            renderStore();
+            renderReports();
+        };
+
+        window.renderInstructorList = function() {
+            const listEl = document.getElementById('instructor-list');
+            const countEl = document.getElementById('instructor-count');
+            const filterSelect = document.getElementById('filter-leader');
+            const siteFilterSelect = document.getElementById('filter-site');
+            if (!listEl) return;
+
+            const search = (document.getElementById('search-instructor')?.value || '').toLowerCase();
+            const leaderFilter = filterSelect?.value || '';
+            const siteFilter = siteFilterSelect?.value || '';
+
+            if (filterSelect) {
+                const leaders = [...new Set(window.appState.instructors.flatMap(i => [i.leaderName, i.coordinator]).filter(Boolean))];
+                filterSelect.innerHTML = `<option value="">Todas as Lideranças (Coord./Sup.)</option>` +
+                    leaders.map(l => `<option value="${l}" ${l === leaderFilter ? 'selected' : ''}>${l}</option>`).join('');
+            }
+
+            const filtered = window.appState.instructors.filter(inst => {
+                const matchSearch = (inst.name || '').toLowerCase().includes(search) ||
+                                    (inst.site || '').toLowerCase().includes(search) ||
+                                    (inst.leaderName || '').toLowerCase().includes(search) ||
+                                    (inst.coordinator || '').toLowerCase().includes(search);
+                const matchLeader = !leaderFilter || inst.leaderName === leaderFilter || inst.coordinator === leaderFilter;
+                const matchSite = !siteFilter || (inst.site || '') === siteFilter;
+                return matchSearch && matchLeader && matchSite;
+            });
+
+            if (countEl) countEl.textContent = filtered.length;
+
+            if (filtered.length === 0) {
+                listEl.innerHTML = `
+                    <div class="text-center py-8 px-3 border border-dashed border-hud-border rounded-xl">
+                        <i class="ph ph-users text-3xl text-hud-muted mb-2"></i>
+                        <p class="text-xs text-hud-muted">Nenhum instrutor encontrado.</p>
+                    </div>`;
+                return;
+            }
+
+            listEl.innerHTML = filtered.map(inst => {
+                const isSelected = inst.id === window.appState.selectedInstructorId;
+                const instXp = window.appState.trainings
+                    .filter(t => t.instructorId === inst.id && t.status === 'Concluído')
+                    .reduce((acc, t) => acc + (Number(t.xp) || 0), 0);
+                const lvl = calculateLevelInfo(instXp).current.level;
+
+                return `
+                    <div onclick="selectInstructor('${inst.id}')" class="p-3 rounded-xl border transition-all cursor-pointer flex items-center gap-3 ${isSelected ? 'bg-hud-card hud-frame-active' : 'bg-hud-bg/60 border-hud-border hover:border-hud-purple'}">
+                        <img src="${inst.photoUrl || 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + inst.id}" class="w-10 h-10 rounded-lg object-cover bg-hud-panel border border-hud-border">
+                        <div class="flex-1 min-w-0">
+                            <p class="font-hud font-bold text-sm text-white uppercase truncate">${inst.name}</p>
+                            <p class="text-[11px] text-hud-gold truncate">${inst.site || 'Sem Site'} • <span class="text-hud-muted">${inst.leaderName || '-'}</span></p>
+                        </div>
+                        <span class="px-2 py-0.5 rounded bg-hud-purple/20 border border-hud-purple/40 text-hud-gold font-hud font-bold text-xs">
+                            NV ${lvl}
+                        </span>
+                    </div>
+                `;
+            }).join('');
+        };
+
+        window.renderSelectedInstructorHUD = function() {
+            const data = getSelectedInstructorMetrics();
+            const hexTrack = document.getElementById('level-hex-track');
+
+            if (!data) {
+                document.getElementById('hud-fullname').textContent = "Nenhum Instrutor Cadastrado";
+                document.getElementById('hud-level-badge').textContent = "NÍVEL 1";
+                document.getElementById('hud-rank-title').textContent = "Aguardando Cadastro";
+                document.getElementById('hud-site').innerHTML = `<i class="ph-fill ph-map-pin text-hud-gold"></i> -`;
+                document.getElementById('hud-immediate-leader').innerHTML = `<i class="ph-fill ph-user-check text-hud-cyan"></i> -`;
+                document.getElementById('hud-coordinator').innerHTML = `<i class="ph-fill ph-buildings text-hud-purple"></i> -`;
+                document.getElementById('hud-total-xp').textContent = "0 XP";
+                document.getElementById('hud-available-xp').textContent = "0 PTS";
+                document.getElementById('hud-total-hours').textContent = "0h";
+                document.getElementById('hud-xp-next-label').textContent = "0 / 500 XP";
+                document.getElementById('hud-xp-bar').style.width = "0%";
+                document.getElementById('hud-skills-grid').innerHTML = `<span class="text-xs text-hud-muted">Cadastre um instrutor para iniciar a trilha.</span>`;
+                document.getElementById('hud-history-list').innerHTML = `<p class="text-xs text-hud-muted text-center py-6">Sem registros de treinamento.</p>`;
+                document.getElementById('hud-trainings-count').textContent = "0 registros";
+                if (hexTrack) {
+                    hexTrack.innerHTML = LEVELS.map(l => `
+                        <div class="flex flex-col items-center">
+                            <div class="w-10 h-11 sm:w-11 sm:h-12 hex-badge bg-hud-bg border border-hud-border flex items-center justify-center font-hud font-bold text-sm text-hud-muted">
+                                ${l.level}
+                            </div>
+                        </div>`).join('');
+                }
+                return;
+            }
+
+            const { current, next, progress } = data.levelInfo;
+            document.getElementById('hud-fullname').textContent = data.name;
+            document.getElementById('hud-level-badge').textContent = `NÍVEL ${current.level}`;
+            document.getElementById('hud-rank-title').textContent = current.title;
+            document.getElementById('hud-site').innerHTML = `<i class="ph-fill ph-map-pin text-hud-gold"></i> ${data.site || 'Não definido'}`;
+            document.getElementById('hud-immediate-leader').innerHTML = `<i class="ph-fill ph-user-check text-hud-cyan"></i> ${data.leaderType || 'Líder'}: ${data.leaderName || '-'}`;
+            document.getElementById('hud-coordinator').innerHTML = `<i class="ph-fill ph-buildings text-hud-purple"></i> ${data.coordinator || '-'}`;
+            document.getElementById('hud-total-xp').textContent = `${data.totalXp} XP`;
+            document.getElementById('hud-available-xp').textContent = `${data.availablePoints} PTS`;
+            document.getElementById('hud-total-hours').textContent = `${data.totalHours}h`;
+            document.getElementById('hud-avatar-img').src = data.photoUrl || `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(data.name)}`;
+
+            document.getElementById('hud-xp-next-label').textContent = next
+                ? `${data.totalXp} / ${next.minXp} XP (Próx: Nível ${next.level})`
+                : `${data.totalXp} XP (Nível Máximo!)`;
+            document.getElementById('hud-xp-bar').style.width = `${progress}%`;
+
+            if (hexTrack) {
+                hexTrack.innerHTML = LEVELS.map(l => {
+                    const unlocked = current.level >= l.level;
+                    const isCurrent = current.level === l.level;
+                    return `
+                        <div class="flex flex-col items-center">
+                            <div class="w-10 h-11 sm:w-11 sm:h-12 hex-badge flex items-center justify-center font-hud font-bold text-sm transition-all ${
+                                isCurrent
+                                    ? 'bg-gradient-to-br from-hud-gold to-amber-500 text-black scale-110 shadow-lg'
+                                    : unlocked
+                                        ? 'bg-hud-purple/80 text-white'
+                                        : 'bg-hud-bg text-hud-muted opacity-50'
+                            }">
+                                ${l.level}
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            }
+
+            const skillsGrid = document.getElementById('hud-skills-grid');
+            if (data.skills.length === 0) {
+                skillsGrid.innerHTML = `<span class="text-xs text-hud-muted">Nenhuma habilidade registrada ainda.</span>`;
+            } else {
+                skillsGrid.innerHTML = data.skills.map(s => `
+                    <span class="px-2.5 py-1 rounded-lg bg-hud-purple/15 border border-hud-purple/40 text-xs font-hud uppercase tracking-wider text-purple-200 flex items-center gap-1">
+                        <i class="ph-fill ph-star text-hud-gold text-[10px]"></i> ${s}
+                    </span>
+                `).join('');
+            }
+
+            const historyList = document.getElementById('hud-history-list');
+            document.getElementById('hud-trainings-count').textContent = `${data.trainings.length} registros`;
+            if (data.trainings.length === 0) {
+                historyList.innerHTML = `<p class="text-xs text-hud-muted text-center py-6">Nenhum treinamento lançado para este instrutor.</p>`;
+            } else {
+                historyList.innerHTML = data.trainings.map(tr => `
+                    <div class="p-3 rounded-lg bg-hud-bg/80 border border-hud-border flex items-center justify-between gap-3">
+                        <div class="min-w-0 flex-1">
+                            <div class="flex items-center gap-2">
+                                <span class="text-xs font-bold text-white truncate">${tr.title}</span>
+                                <span class="px-1.5 py-0.5 rounded text-[10px] font-hud uppercase ${
+                                    tr.status === 'Concluído' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'
+                                }">${tr.status}</span>
+                            </div>
+                            <p class="text-[11px] text-hud-muted mt-0.5">
+                                Habilidade: <span class="text-purple-300">${tr.skill || '-'}</span> • ${tr.date || '-'} • ${tr.hours || 0}h
+                            </p>
+                        </div>
+                        <div class="flex items-center gap-2 shrink-0">
+                            <span class="font-hud font-bold text-sm text-hud-gold">+${tr.xp} XP</span>
+                            ${window.appState.role === 'metodologia' ? `
+                                <button onclick="deleteTraining('${tr.id}')" class="text-hud-muted hover:text-rose-400 p-1" title="Excluir registro">
+                                    <i class="ph ph-trash"></i>
+                                </button>
+                            ` : ''}
+                        </div>
+                    </div>
+                `).join('');
+            }
+        };
+
+        window.openEditInstructorModal = function() {
+            const inst = window.appState.instructors.find(i => i.id === window.appState.selectedInstructorId);
+            if (!inst) return;
+            document.getElementById('modal-instructor-title').textContent = "Editar Instrutor";
+            document.getElementById('edit-instructor-id').value = inst.id;
+            document.getElementById('inst-name').value = inst.name || '';
+            document.getElementById('inst-site').value = inst.site || 'Comércio';
+            document.getElementById('inst-email').value = inst.email || '';
+            document.getElementById('inst-password').value = inst.password || '';
+            document.getElementById('inst-leader-type').value = inst.leaderType || 'Supervisor';
+            document.getElementById('inst-leader-name').value = inst.leaderName || '';
+            document.getElementById('inst-coordinator').value = inst.coordinator || '';
+            document.getElementById('inst-photo').value = inst.photoUrl || '';
+            document.getElementById('modal-novo-instrutor').classList.remove('hidden');
+        };
+
+        window.renderSitesTab = function() {
+            const cardsGrid = document.getElementById('sites-cards-grid');
+            const tbody = document.getElementById('sites-instructors-tbody');
+            const siteFilter = document.getElementById('sites-tab-filter')?.value || '';
+            if (!cardsGrid || !tbody) return;
+
+            cardsGrid.innerHTML = SITES_LIST.map(siteName => {
+                const siteInsts = window.appState.instructors.filter(i => (i.site || '') === siteName);
+                const instIds = siteInsts.map(i => i.id);
+                const siteTrainings = window.appState.trainings.filter(t => instIds.includes(t.instructorId) && t.status === 'Concluído');
+                const totalXp = siteTrainings.reduce((acc, t) => acc + (Number(t.xp) || 0), 0);
+                const totalHours = siteTrainings.reduce((acc, t) => acc + (Number(t.hours) || 0), 0);
+
+                return `
+                    <div onclick="document.getElementById('sites-tab-filter').value='${siteName}'; renderSitesTab();" class="hud-frame rounded-xl p-5 border border-hud-border hover:border-hud-gold transition cursor-pointer">
+                        <div class="flex items-center justify-between mb-3">
+                            <span class="px-2.5 py-1 rounded-lg bg-hud-gold/15 border border-hud-gold/40 text-hud-gold font-hud font-bold text-xs uppercase flex items-center gap-1.5">
+                                <i class="ph-fill ph-map-pin"></i> Polo Regional
+                            </span>
+                            <span class="font-hud font-bold text-xs text-hud-purple">${siteInsts.length} instrutor(es)</span>
+                        </div>
+                        <h3 class="font-hud font-bold text-xl text-white uppercase">${siteName}</h3>
+                        <div class="grid grid-cols-2 gap-2 mt-4 pt-3 border-t border-hud-border/60 font-hud">
+                            <div>
+                                <span class="text-[10px] uppercase text-hud-muted block">XP Acumulado</span>
+                                <span class="text-base font-bold text-hud-gold">${totalXp} XP</span>
+                            </div>
+                            <div>
+                                <span class="text-[10px] uppercase text-hud-muted block">Horas Capacitadas</span>
+                                <span class="text-base font-bold text-hud-cyan">${totalHours}h</span>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            const filteredInsts = window.appState.instructors.filter(i => !siteFilter || (i.site || '') === siteFilter);
+            if (filteredInsts.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="7" class="py-6 text-center text-xs text-hud-muted">Nenhum instrutor alocado para este site.</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = filteredInsts.map(inst => {
+                const instXp = window.appState.trainings
+                    .filter(t => t.instructorId === inst.id && t.status === 'Concluído')
+                    .reduce((acc, t) => acc + (Number(t.xp) || 0), 0);
+                const lvl = calculateLevelInfo(instXp).current.level;
+
+                return `
+                    <tr class="hover:bg-hud-bg/40">
+                        <td class="py-2.5 px-3 font-hud font-bold text-hud-gold">${inst.site || '-'}</td>
+                        <td class="py-2.5 px-3 font-medium text-white">${inst.name}</td>
+                        <td class="py-2.5 px-3 text-hud-muted">${inst.leaderName || '-'}</td>
+                        <td class="py-2.5 px-3 text-hud-muted">${inst.coordinator || '-'}</td>
+                        <td class="py-2.5 px-3 font-hud font-bold text-hud-purple">Nível ${lvl}</td>
+                        <td class="py-2.5 px-3 text-right font-hud font-bold text-white">${instXp} XP</td>
+                        <td class="py-2.5 px-3 text-center">
+                            <button onclick="selectInstructor('${inst.id}'); switchTab('hud');" class="px-2.5 py-1 rounded bg-hud-purple/20 hover:bg-hud-purple text-purple-200 hover:text-white text-xs font-hud uppercase transition cursor-pointer">
+                                Abrir HUD
+                            </button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        };
+
+        window.renderOnlineCourses = function() {
+            const grid = document.getElementById('online-courses-grid');
+            if (!grid) return;
+
+            if (window.appState.onlineCourses.length === 0) {
+                grid.innerHTML = `
+                    <div class="col-span-full hud-frame rounded-xl p-10 text-center border border-dashed border-hud-border">
+                        <i class="ph ph-monitor-play text-4xl text-hud-purple mb-2"></i>
+                        <p class="font-hud text-lg text-white uppercase">Nenhum módulo online publicado</p>
+                        <p class="text-xs text-hud-muted mt-1">A equipe de Metodologia pode adicionar PDFs, apresentações PowerPoint e pacotes SCORM.</p>
+                    </div>`;
+                return;
+            }
+
+            grid.innerHTML = window.appState.onlineCourses.map(course => `
+                <div class="hud-frame rounded-xl p-5 flex flex-col justify-between border border-hud-border hover:border-hud-purple transition">
+                    <div>
+                        <div class="flex items-center justify-between mb-3">
+                            <span class="px-2.5 py-0.5 rounded bg-hud-purple/20 border border-hud-purple/40 text-hud-purple font-hud font-bold text-xs uppercase">
+                                ${course.type}
+                            </span>
+                            <span class="font-hud font-bold text-sm text-hud-gold">+${course.xp} XP</span>
+                        </div>
+                        <h3 class="font-hud font-bold text-lg text-white uppercase leading-snug">${course.title}</h3>
+                        <p class="text-xs text-hud-muted mt-2">Habilidade: <span class="text-purple-300">${course.skill}</span> • Carga: ${course.hours}h</p>
+                    </div>
+                    <button onclick="openCoursePlayer('${course.id}')" class="mt-5 w-full py-2.5 rounded-lg bg-hud-card hover:bg-hud-purple text-white font-hud font-bold uppercase text-xs tracking-wider transition flex items-center justify-center gap-2 cursor-pointer">
+                        <i class="ph-bold ph-play"></i> Iniciar Módulo
+                    </button>
+                </div>
+            `).join('');
+        };
+
+        window.renderStore = function() {
+            const inst = getSelectedInstructorMetrics();
+            const nameEl = document.getElementById('store-instructor-name');
+            const ptsEl = document.getElementById('store-instructor-points');
+            if (nameEl) nameEl.textContent = inst ? inst.name : '-';
+            if (ptsEl) ptsEl.textContent = inst ? `${inst.availablePoints} PTS DISPONÍVEIS` : '0 PTS DISPONÍVEIS';
+
+            const grid = document.getElementById('store-items-grid');
+            if (grid) {
+                if (window.appState.storeItems.length === 0) {
+                    grid.innerHTML = `
+                        <div class="col-span-full hud-frame rounded-xl p-10 text-center border border-dashed border-hud-border">
+                            <i class="ph ph-gift text-4xl text-hud-gold mb-2"></i>
+                            <p class="font-hud text-lg text-white uppercase">Nenhum prêmio cadastrado na loja</p>
+                        </div>`;
+                } else {
+                    grid.innerHTML = window.appState.storeItems.map(item => `
+                        <div class="hud-frame rounded-xl p-5 flex flex-col justify-between border border-hud-border hover:border-hud-gold transition">
+                            <div>
+                                <div class="flex items-center justify-between mb-2">
+                                    <span class="px-2 py-0.5 rounded bg-hud-bg border border-hud-border text-xs font-hud text-hud-muted">
+                                        Nível ${item.minLevel}+
+                                    </span>
+                                    <span class="font-hud font-bold text-base text-hud-gold">${item.cost} PTS</span>
+                                </div>
+                                <h3 class="font-hud font-bold text-lg text-white uppercase mt-1">${item.title}</h3>
+                                <p class="text-xs text-hud-muted mt-1.5">${item.description}</p>
+                            </div>
+                            <button onclick="redeemStoreItem('${item.id}')" class="mt-5 w-full py-2 rounded-lg bg-hud-gold text-black font-hud font-bold uppercase text-xs tracking-wider hover:brightness-110 transition cursor-pointer">
+                                Resgatar Prêmio
+                            </button>
+                        </div>
+                    `).join('');
+                }
+            }
+
+            const tbody = document.getElementById('redemptions-table-body');
+            if (tbody) {
+                if (window.appState.redemptions.length === 0) {
+                    tbody.innerHTML = `<tr><td colspan="5" class="py-4 text-center text-xs text-hud-muted">Nenhum resgate realizado ainda.</td></tr>`;
+                } else {
+                    tbody.innerHTML = window.appState.redemptions.map(r => `
+                        <tr>
+                            <td class="py-2.5 px-3 text-hud-muted">${r.date}</td>
+                            <td class="py-2.5 px-3 font-medium text-white">${r.instructorName}</td>
+                            <td class="py-2.5 px-3 text-hud-gold">${r.itemTitle}</td>
+                            <td class="py-2.5 px-3 font-hud font-bold text-white">${r.cost} PTS</td>
+                            <td class="py-2.5 px-3"><span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-xs">${r.status}</span></td>
+                        </tr>
+                    `).join('');
+                }
+            }
+        };
+
+        window.renderReports = function() {
+            const totalInstructors = window.appState.instructors.length;
+            const completedTrainings = window.appState.trainings.filter(t => t.status === 'Concluído');
+            const totalHours = completedTrainings.reduce((acc, t) => acc + (Number(t.hours) || 0), 0);
+            const totalXp = completedTrainings.reduce((acc, t) => acc + (Number(t.xp) || 0), 0);
+
+            if (document.getElementById('kpi-total-instructors')) document.getElementById('kpi-total-instructors').textContent = totalInstructors;
+            if (document.getElementById('kpi-total-trainings')) document.getElementById('kpi-total-trainings').textContent = completedTrainings.length;
+            if (document.getElementById('kpi-total-hours')) document.getElementById('kpi-total-hours').textContent = `${totalHours}h`;
+            if (document.getElementById('kpi-total-xp')) document.getElementById('kpi-total-xp').textContent = `${totalXp} XP`;
+
+            const tbody = document.getElementById('report-table-body');
+            if (!tbody) return;
+
+            if (window.appState.trainings.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="11" class="py-6 text-center text-xs text-hud-muted">Nenhum registro para exibir nos relatórios.</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = window.appState.trainings.map(tr => {
+                const inst = window.appState.instructors.find(i => i.id === tr.instructorId) || {};
+                const instXp = window.appState.trainings
+                    .filter(t => t.instructorId === inst.id && t.status === 'Concluído')
+                    .reduce((acc, t) => acc + (Number(t.xp) || 0), 0);
+                const lvl = calculateLevelInfo(instXp).current.level;
+
+                return `
+                    <tr class="hover:bg-hud-bg/40">
+                        <td class="py-2.5 px-3 font-hud font-bold text-hud-gold">${inst.site || '-'}</td>
+                        <td class="py-2.5 px-3 font-medium text-white">${inst.name || 'Removido'}</td>
+                        <td class="py-2.5 px-3 text-hud-muted">${inst.leaderName || '-'}</td>
+                        <td class="py-2.5 px-3 text-hud-muted">${inst.coordinator || '-'}</td>
+                        <td class="py-2.5 px-3 font-hud text-hud-purple font-bold">Nível ${lvl}</td>
+                        <td class="py-2.5 px-3 text-white">${tr.title}</td>
+                        <td class="py-2.5 px-3 text-purple-300">${tr.skill || '-'}</td>
+                        <td class="py-2.5 px-3 text-hud-muted">${tr.date || '-'}</td>
+                        <td class="py-2.5 px-3 text-white">${tr.hours || 0}h</td>
+                        <td class="py-2.5 px-3 text-xs">${tr.status}</td>
+                        <td class="py-2.5 px-3 text-right font-hud font-bold text-hud-gold">${tr.xp} XP</td>
+                    </tr>
+                `;
+            }).join('');
+        };
+
+        window.renderAdminsList = function() {
+            const container = document.getElementById('admins-list-container');
+            if (!container) return;
+
+            const staticAdmins = [
+                { name: PRIMARY_ADMIN.name, email: PRIMARY_ADMIN.email, fixed: true },
+                { name: MASTER_ADMIN.name, email: MASTER_ADMIN.email, fixed: true }
+            ];
+
+            const dynamicAdmins = window.appState.admins.map(a => ({ ...a, fixed: false }));
+            const allAdmins = [...staticAdmins, ...dynamicAdmins];
+
+            container.innerHTML = allAdmins.map(adm => `
+                <div class="p-2.5 rounded-lg bg-hud-bg border border-hud-border flex items-center justify-between gap-2">
+                    <div class="min-w-0">
+                        <p class="text-xs font-bold text-white truncate">${adm.name}</p>
+                        <p class="text-[11px] text-hud-muted truncate">${adm.email}</p>
+                    </div>
+                    ${adm.fixed
+                        ? `<span class="px-2 py-0.5 rounded bg-hud-purple/20 text-hud-purple text-[10px] font-hud uppercase">Sistema</span>`
+                        : `<button onclick="deleteAdminUser('${adm.id}')" class="text-hud-muted hover:text-rose-400 p-1 cursor-pointer" title="Remover Admin"><i class="ph ph-trash"></i></button>`
+                    }
+                </div>
+            `).join('');
+        };
+
+        // =====================================================================
+        // EXPORTAÇÃO EXCEL (TABELA DINÂMICA)
+        // =====================================================================
+        window.exportToExcelPivotReady = function() {
+            if (typeof XLSX === 'undefined') {
+                showToast("Biblioteca Excel ainda carregando, tente novamente.", "error");
+                return;
+            }
+
+            const rows = [];
+            window.appState.instructors.forEach(inst => {
+                const instTrainings = window.appState.trainings.filter(t => t.instructorId === inst.id);
+                const completedXp = instTrainings
+                    .filter(t => t.status === 'Concluído')
+                    .reduce((acc, t) => acc + (Number(t.xp) || 0), 0);
+                const lvlInfo = calculateLevelInfo(completedXp);
+
+                if (instTrainings.length === 0) {
+                    rows.push({
+                        Site_Polo: inst.site || 'Não definido',
+                        Instrutor: inst.name,
+                        Email: inst.email || '-',
+                        Tipo_Lider: inst.leaderType || '-',
+                        Lider_Imediato: inst.leaderName || '-',
+                        Coordenador: inst.coordinator || '-',
+                        Nivel_Atual: `Nível ${lvlInfo.current.level}`,
+                        Titulo_Nivel: lvlInfo.current.title,
+                        Treinamento: 'Sem treinamentos registrados',
+                        Habilidade: '-',
+                        Data: '-',
+                        Carga_Horaria_Horas: 0,
+                        Status: '-',
+                        Pontos_XP: 0
+                    });
+                } else {
+                    instTrainings.forEach(tr => {
+                        rows.push({
+                            Site_Polo: inst.site || 'Não definido',
+                            Instrutor: inst.name,
+                            Email: inst.email || '-',
+                            Tipo_Lider: inst.leaderType || '-',
+                            Lider_Imediato: inst.leaderName || '-',
+                            Coordenador: inst.coordinator || '-',
+                            Nivel_Atual: `Nível ${lvlInfo.current.level}`,
+                            Titulo_Nivel: lvlInfo.current.title,
+                            Treinamento: tr.title,
+                            Habilidade: tr.skill || '-',
+                            Data: tr.date || '-',
+                            Carga_Horaria_Horas: Number(tr.hours) || 0,
+                            Status: tr.status,
+                            Pontos_XP: Number(tr.xp) || 0
+                        });
+                    });
+                }
+            });
+
+            if (rows.length === 0) {
+                showToast("Cadastre instrutores antes de exportar o relatório.", "error");
+                return;
+            }
+
+            const wb = XLSX.utils.book_new();
+            const ws = XLSX.utils.json_to_sheet(rows);
+            XLSX.utils.book_append_sheet(wb, ws, "Base_Tabela_Dinamica");
+            XLSX.writeFile(wb, `Relatorio_Metodologia_Inovacao_${new Date().toISOString().split('T')[0]}.xlsx`);
+            showToast("Planilha Excel gerada com sucesso!", "success");
+        };
+
+        // =====================================================================
+        // UTILITÁRIOS DE MODAL E NOTIFICAÇÃO (TOAST)
+        // =====================================================================
+        window.showToast = function(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            if (!container) return;
+
+            const colors = {
+                success: 'bg-emerald-950/95 border-emerald-500 text-emerald-200',
+                error: 'bg-rose-950/95 border-rose-500 text-rose-200',
+                info: 'bg-hud-panel/95 border-hud-purple text-white'
+            };
+            const icons = {
+                success: 'ph-check-circle text-emerald-400',
+                error: 'ph-warning-circle text-rose-400',
+                info: 'ph-info text-hud-gold'
+            };
+
+            const toast = document.createElement('div');
+            toast.className = `pointer-events-auto px-4 py-3 rounded-xl border shadow-2xl backdrop-blur-md flex items-center gap-2.5 text-xs sm:text-sm font-medium transition-all duration-300 ${colors[type] || colors.info}`;
+            toast.innerHTML = `<i class="ph-fill ${icons[type] || icons.info} text-lg shrink-0"></i><span>${message}</span>`;
+            container.appendChild(toast);
+
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 3500);
+        };
+
+        window.openModal = function(modalId) {
+            const modal = document.getElementById(modalId);
+            if (!modal) return;
+
+            if (modalId === 'modal-novo-instrutor') {
+                document.getElementById('modal-instructor-title').textContent = "Cadastrar Instrutor";
+                document.getElementById('edit-instructor-id').value = '';
+                document.getElementById('form-instructor').reset();
+            }
+
+            if (modalId === 'modal-lancar-treinamento') {
+                const warning = document.getElementById('no-instructors-warning');
+                const form = document.getElementById('form-lancar-treinamento');
+                const select = document.getElementById('tr-instructor-id');
+                const dateInput = document.getElementById('tr-date');
+
+                if (window.appState.instructors.length === 0) {
+                    warning.classList.remove('hidden');
+                    form.classList.add('hidden');
+                } else {
+                    warning.classList.add('hidden');
+                    form.classList.remove('hidden');
+                    select.innerHTML = window.appState.instructors.map(inst =>
+                        `<option value="${inst.id}" ${inst.id === window.appState.selectedInstructorId ? 'selected' : ''}>${inst.name} (${inst.site || 'Sem Site'})</option>`
+                    ).join('');
+                    if (dateInput && !dateInput.value) {
+                        dateInput.value = new Date().toISOString().split('T')[0];
+                    }
+                }
+            }
+
+            if (modalId === 'modal-gerenciar-admins') {
+                renderAdminsList();
+            }
+
+            if (modalId === 'modal-config-nuvem') {
+                const statusEl = document.getElementById('cloud-modal-status');
+                const textarea = document.getElementById('firebase-config-textarea');
+                const customSaved = localStorage.getItem('nexus_custom_firebase_config');
+                if (customSaved) {
+                    try {
+                        const parsed = JSON.parse(customSaved);
+                        statusEl.textContent = `Conectado (${parsed.projectId})`;
+                        textarea.value = JSON.stringify(parsed, null, 2);
+                    } catch (e) {
+                        statusEl.textContent = 'Configuração Inválida';
+                    }
+                } else if (firebaseConfig && firebaseConfig.projectId) {
+                    statusEl.textContent = `Nuvem do Ambiente (${firebaseConfig.projectId})`;
+                } else {
+                    statusEl.textContent = 'Modo Local (Nenhuma chave configurada)';
+                }
+            }
+
+            modal.classList.remove('hidden');
+        };
+
+        window.closeModal = function(modalId) {
+            const modal = document.getElementById(modalId);
+            if (modal) modal.classList.add('hidden');
+        };
+
+        window.openPhotoModal = function() {
+            if (!window.appState.selectedInstructorId) {
+                showToast("Selecione ou cadastre um instrutor primeiro.", "error");
+                return;
+            }
+            const inst = window.appState.instructors.find(i => i.id === window.appState.selectedInstructorId);
+            document.getElementById('photo-url-input').value = inst?.photoUrl || '';
+            openModal('modal-foto');
+        };
+
+        window.selectPresetAvatar = function(url) {
+            document.getElementById('photo-url-input').value = url;
+        };
+
+        // Inicializa banco de dados e interface
+        initDatabase();
+        renderAdminsList();
+        refreshAllUI();
+    </script>
+</body>
+</html>
